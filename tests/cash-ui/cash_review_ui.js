@@ -141,6 +141,23 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   ok(await scaleOf() === 1, 'double-tap while zoomed resets the zoom');
   await pg.mouse.click(200, 400); await pg.waitForTimeout(80); await pg.mouse.click(200, 400); await pg.waitForTimeout(300);
   ok(await scaleOf() > 2, 'double-tap on a normal photo zooms in');
+  // zoom happens where you pinch: pinching a corner brings that corner up, no dragging needed
+  await pg.mouse.click(200, 400); await pg.waitForTimeout(60); await pg.mouse.click(200, 400); await pg.waitForTimeout(300);
+  if(await scaleOf() > 1) { await pg.mouse.click(200, 400); await pg.waitForTimeout(60); await pg.mouse.click(200, 400); await pg.waitForTimeout(300); }
+  const geoNow = () => pg.evaluate(() => { const st = document.querySelector('#rvStage').getBoundingClientRect(), i = document.querySelector('#rvCard img').getBoundingClientRect(); return {sl: st.left, sr: st.right, st: st.top, sb: st.bottom, l: i.left, r: i.right, t: i.top, b: i.bottom}; });
+  const pinchAt = (fx, fy, f, to) => pg.evaluate(([x, y, a, b]) => { const stg = document.querySelector('#rvStage'); const ev = (type, id, px) => stg.dispatchEvent(new PointerEvent(type, {pointerId: id, pointerType: 'touch', clientX: px, clientY: y, bubbles: true, isPrimary: id === 1}));
+    ev('pointerdown', 1, x - a / 2); ev('pointerdown', 2, x + a / 2); for(let k = 1; k <= 6; k++){ const w = a + (b - a) * k / 6; ev('pointermove', 1, x - w / 2); ev('pointermove', 2, x + w / 2); } ev('pointerup', 1, x - b / 2); ev('pointerup', 2, x + b / 2); }, [fx, fy, f, to]);
+  let g0 = await geoNow(); await pinchAt(g0.l + 24, g0.t + 24, 70, 240); await pg.waitForTimeout(200);
+  let g1 = await geoNow(), sc = await scaleOf();
+  ok(sc > 2 && Math.abs((g1.l + 24 * sc) - (g0.l + 24)) < 25 && g1.l > g1.sl - 150, 'pinching on the TOP-LEFT corner zooms into that corner: the spot under your fingers stays put (it moved ' + Math.abs((g1.l + 24 * sc) - (g0.l + 24)).toFixed(0) + 'px; zooming from the centre would have shifted it ~' + ((sc - 1) * (g0.r - g0.l) / 2).toFixed(0) + 'px), ' + sc.toFixed(1) + '×');
+  await pinchAt(g1.sl + 200, g1.st + 200, 240, 60); await pg.waitForTimeout(300); ok(await scaleOf() === 1, 'pinching back in resets');
+  g0 = await geoNow(); await pinchAt(g0.r - 24, g0.b - 24, 70, 240); await pg.waitForTimeout(200); g1 = await geoNow(); sc = await scaleOf();
+  ok(sc > 2 && Math.abs((g1.r - 24 * sc) - (g0.r - 24)) < 25 && g1.r < g1.sr + 150, 'pinching on the BOTTOM-RIGHT corner zooms into that corner too (the spot under your fingers moved ' + Math.abs((g1.r - 24 * sc) - (g0.r - 24)).toFixed(0) + 'px)');
+  await pinchAt(g1.sl + 200, g1.st + 200, 240, 60); await pg.waitForTimeout(300);
+  g0 = await geoNow(); const mx = g0.l + 30, my = g0.t + 30; await pg.mouse.click(mx, my); await pg.waitForTimeout(60); await pg.mouse.click(mx, my); await pg.waitForTimeout(300); g1 = await geoNow();
+  ok(await scaleOf() > 2 && Math.abs((g1.l + 30 * (await scaleOf())) - (g0.l + 30)) < 25, 'double-tapping near a corner zooms in right there too');
+  { const gz = await geoNow(), d3 = await drag(300); await d3.up(); await pg.waitForTimeout(250); const gp = await geoNow(); ok(gp.l <= gp.sl + 1, 'dragging a zoomed photo never pulls it past its own edge (left edge ' + gp.l.toFixed(0) + ')'); }
+  await pg.mouse.click(200, 400); await pg.waitForTimeout(60); await pg.mouse.click(200, 400); await pg.waitForTimeout(300);
   await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '9'); await photoLoaded();
   ok(await scaleOf() === 1, 'the next photo always starts at normal size');
   await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-zoom.png'});
