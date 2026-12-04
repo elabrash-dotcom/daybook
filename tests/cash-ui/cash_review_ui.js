@@ -9,10 +9,11 @@ const user = {id:'u1', aud:'authenticated', role:'authenticated', email:'x@examp
 const sess = {access_token:tok, refresh_token:'r', expires_in:36000, expires_at:exp, token_type:'bearer', user};
 const now = Date.now(), N = 60;
 const id = i => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
-const events = Array.from({length:N}, (_, i) => ({ id:id(i), preserve:false, user_hold:false, store_key:'mcc', event_uid:'e'+i, detected_at:new Date(now - (N - i) * 600e3).toISOString(), kind:'cash', confidence:0.5 + (i % 40) / 100, track_id:String(i),
+const events = Array.from({length:N}, (_, i) => ({ id:id(i), preserve:false, user_hold:false, store_key:'mcc', event_uid:'e'+i, detected_at:new Date(now - (N - i) * 5e3).toISOString(), kind:'cash', confidence:0.5 + (i % 40) / 100, track_id:String(i),
   bbox:null, detections:[], frame_width:3840, frame_height:2160, snapshot_raw_path: i === 6 ? null : 'u1/raw'+i, snapshot_annotated_path: i === 6 ? null : 'u1/ann'+i, clip_path:null,
   match_status: i === 5 ? 'matched' : 'unmatched', matched_payment_id:null, match_delta_seconds:null, match_locked:false, match_note:null, label:null, label_note:null, labelled_at:null,
-  matched_payment: i === 5 ? {source_ref:'T00M64', cash_amount:150, total_amount:150, paid_at:new Date(now - (N - 5) * 600e3 + 11e3).toISOString()} : null }));
+  matched_payment: i === 5 ? {source_ref:'T00M64', cash_amount:150, total_amount:150, paid_at:new Date(now - (N - 5) * 5e3 + 11e3).toISOString()} : null }));
+for(let k = 0; k < 7; k++){ const e = {...events[0], id:id(100 + k), event_uid:'old'+k, detected_at:new Date(now - 3 * 864e5 - (7 - k) * 5e3).toISOString(), snapshot_raw_path:'u1/rawold'+k, snapshot_annotated_path:'u1/annold'+k, match_status:'unmatched', matched_payment:null, label:null}; events.push(e); }
 const patches = [], imgReqs = [], linkCalls = [], errors = []; let failPatch = false;
 const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="${c}"/><rect x="760" y="380" width="120" height="80" fill="none" stroke="#3f3" stroke-width="8"/><text x="60" y="140" font-size="90" fill="#fff">${t}</text></svg>`;
 
@@ -40,6 +41,7 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
         const e = events.find(q => q.id === uid); if(e){ Object.assign(e, b); if('label' in b) e.labelled_at = b.label ? new Date().toISOString() : null; }
         return r.fulfill({status:200, contentType:'application/json', headers:H, body: JSON.stringify(e ? [{id:uid}] : [])}); }
       let rows = events.slice(); const lab = u.searchParams.get('label');
+      for(const v of u.searchParams.getAll('detected_at')){ const [op, ...r] = v.split('.'), t = Date.parse(r.join('.')); if(op === 'gte') rows = rows.filter(e => Date.parse(e.detected_at) >= t); if(op === 'lt') rows = rows.filter(e => Date.parse(e.detected_at) < t); }
       if(lab === 'is.null') rows = rows.filter(e => !e.label); else if(lab === 'not.is.null') rows = rows.filter(e => e.label);
       const ord = u.searchParams.get('order') || '';
       if(ord.startsWith('labelled_at')) rows.sort((a, b) => String(b.labelled_at).localeCompare(String(a.labelled_at))); else rows.sort((a, b) => ord.includes('.asc') ? a.detected_at.localeCompare(b.detected_at) : b.detected_at.localeCompare(a.detected_at));
@@ -57,9 +59,16 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   const drag = async (dx, steps = 8) => { const b = await pg.locator('#rvStage').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await pg.mouse.move(x, y); await pg.mouse.down(); for(let k = 1; k <= steps; k++) await pg.mouse.move(x + dx * k / steps, y + 4); return {up: () => pg.mouse.up()}; };
 
   await pg.goto('http://localhost:8765/index.html'); await pg.waitForSelector('[data-cash]', {timeout: 20000}); await pg.click('[data-cash]'); await pg.waitForSelector('[data-rvstart]');
-  ok(/Review 60 detections/.test(await pg.locator('[data-rvstart]').innerText()), 'entry button at the top shows how many are waiting');
+  ok(/Review 60 · Today/.test(await pg.locator('[data-rvstart]').innerText()), 'the button follows the day you picked: ' + (await pg.locator('[data-rvstart]').innerText()).replace(/\n/g, ' '));
+  await pg.click('[data-cashf="range.7d"]'); await pg.waitForFunction(() => /Review 67 · Last 7 days/.test(document.querySelector('[data-rvstart]').innerText), null, {timeout: 6000});
+  ok(true, 'choosing 7 days changes it to 67 · Last 7 days');
   await pg.click('[data-rvstart]'); await pg.waitForSelector('#rvCard'); await photoLoaded();
-  ok(await ct() === '1 / 60', 'starts at 1 of 60: ' + await ct());
+  ok(/^1 \/ 67 · Last 7 days/.test(await ct()) && /ann-old0\.svg/.test(await pg.locator('#rvCard img').evaluate(i => i.src)), 'the review only holds what is in that range, oldest first: ' + await ct());
+  ok(!/Today/.test(await pg.locator('#rvCard .rvchip').first().innerText()) && /\d{1,2} \w{3}/.test(await pg.locator('#rvCard .rvchip').first().innerText()), 'the photo shows its date, not just the time: ' + await pg.locator('#rvCard .rvchip').first().innerText());
+  await pg.click('[data-rv="close"]'); await pg.waitForSelector('[data-rvstart]');
+  await pg.click('[data-cashf="range.today"]'); await pg.waitForFunction(() => /Review 60 · Today/.test(document.querySelector('[data-rvstart]').innerText), null, {timeout: 6000});
+  await pg.click('[data-rvstart]'); await pg.waitForSelector('#rvCard'); await photoLoaded();
+  ok(/^1 \/ 60 · Today/.test(await ct()), 'starts at 1 of 60 for Today: ' + await ct());
   ok(/e0\b/.test(await pg.locator('#rvCard img').evaluate(i => i.src)) || /ann-e0\.svg/.test(await pg.locator('#rvCard img').evaluate(i => i.src)), 'oldest detection first (and the annotated photo is shown)');
   const lay = await pg.evaluate(() => { const v = innerHeight, q = s => document.querySelector(s).getBoundingClientRect(); return {v, top: q('.rvtop').height, bar: q('.rvbar').height, stage: q('#rvStage').height, img: q('#rvCard img').height, edge: q('.rvedge').width, chip: Math.max(...[...document.querySelectorAll('#rvCard .rvchip')].map(e => e.getBoundingClientRect().height))}; });
   ok(lay.stage / lay.v > 0.74 && lay.top < 56 && lay.bar < 90 && lay.edge <= 14 && lay.chip < 26, `slim chrome: photo area ${(100 * lay.stage / lay.v).toFixed(0)}% of the screen, top bar ${lay.top.toFixed(0)}px, buttons bar ${lay.bar.toFixed(0)}px, edge strips ${lay.edge}px, chips ${lay.chip.toFixed(0)}px tall`);
@@ -69,6 +78,7 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   await pg.waitForTimeout(500);
   ok(linkCalls[0] >= 8, 'photo links for the next ' + linkCalls[0] + ' are requested in ONE call');
   ok(['ann-e1.svg', 'ann-e2.svg', 'ann-e3.svg'].every(n => imgReqs.includes(n)), 'the next three photos are already downloading in the background');
+  ok(/←/.test(await pg.locator('.rvbtn.f').innerText()) && /→/.test(await pg.locator('.rvbtn.c').innerText()), 'the buttons carry arrows that match the swipe directions (← false, → cash)');
   await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-1.png'});
 
   // buttons
@@ -83,7 +93,7 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   const tintL = await pg.evaluate(() => { const t = document.querySelector('#rvTint'); return {o: +getComputedStyle(t).opacity, bg: getComputedStyle(t).backgroundColor, tx: t.textContent}; });
   ok(tintL.o > 0.1 && /224, 71, 58/.test(tintL.bg), 'dragging left turns the screen RED' + ' (' + tintL.tx + ')');
   await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-drag-left.png'}); await d.up(); await pg.waitForTimeout(300);
-  ok(patches.length === before && await ct() === '3 / 60', 'a short pull springs back: nothing saved, same photo');
+  ok(patches.length === before && (await ct()).startsWith('3 / 60'), 'a short pull springs back: nothing saved, same photo');
   d = await drag(70);
   const tintR = await pg.evaluate(() => ({bg: getComputedStyle(document.querySelector('#rvTint')).backgroundColor, tx: document.querySelector('#rvTint').textContent})); ok(/47, 166, 106/.test(tintR.bg) && /CASH/.test(tintR.tx), 'dragging right turns the screen GREEN and says CASH');
   await d.up(); await pg.waitForTimeout(300); ok(patches.length === before, 'a 70px pull is still too short to count');
@@ -98,7 +108,7 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   ok(events[3].label === null, 'and it is back in the to-review list');
   // back + re-decide jumps forward to where you were
   await pg.click('[data-rv="back"]'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('3 /')); await photoLoaded();
-  ok(/You: 👎 False/.test(await pg.locator('#rvCard').innerText()), '⟲ Back shows the earlier photo with what you chose');
+  ok(/You: .*False/.test(await pg.locator('#rvCard').innerText()), '⟲ Back shows the earlier photo with what you chose');
   await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('4 /')); await photoLoaded();
   ok(patches.at(-1).id === id(2) && patches.at(-1).label === 'confirmed_cash' && events[2].label === 'confirmed_cash', 'changing it overwrites the label and returns you to where you were (not the start)');
   // matched event and a missing photo
@@ -107,40 +117,67 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   ok(/T00M64/.test(await pg.locator('#rvCard').innerText()) && /\$150/.test(await pg.locator('#rvCard').innerText()), 'a matched detection shows its sale (T00M64 $150) on the photo and stays in the queue');
   await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('7 /')); await pg.waitForTimeout(300);
   ok(/No photo was uploaded/.test(await pg.locator('#rvCard').innerText()), 'a detection with no photo says so (and can still be decided)');
-  // tap the photo to flip raw/boxes
+  // raw / boxes chip, and zoom
   await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('8 /')); await photoLoaded();
-  const s1 = await pg.locator('#rvCard img').evaluate(i => i.src); await pg.mouse.click(200, 400); await pg.waitForFunction(o => { const i = document.querySelector('#rvCard img'); return i && i.src !== o && i.naturalWidth > 0; }, s1, {timeout: 6000});
-  ok(/raw-e7\.svg/.test(await pg.locator('#rvCard img').evaluate(i => i.src)), 'tapping the photo flips to the raw frame');
-  await pg.mouse.click(200, 400); await photoLoaded();
+  const s1 = await pg.locator('#rvCard img').evaluate(i => i.src); await pg.click('[data-rv="side"]'); await pg.waitForFunction(o => { const i = document.querySelector('#rvCard img'); return i && i.src !== o && i.naturalWidth > 0; }, s1, {timeout: 6000});
+  ok(/raw-e7\.svg/.test(await pg.locator('#rvCard img').evaluate(i => i.src)), 'the Boxes/Raw chip flips to the raw frame');
+  await pg.click('[data-rv="side"]'); await photoLoaded();
+  const pinch = async (from, to) => pg.evaluate(([f, t]) => { const st = document.querySelector('#rvStage'), b = st.getBoundingClientRect(), cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    const ev = (type, id, x) => st.dispatchEvent(new PointerEvent(type, {pointerId: id, pointerType: 'touch', clientX: x, clientY: cy, bubbles: true, isPrimary: id === 1}));
+    ev('pointerdown', 1, cx - f / 2); ev('pointerdown', 2, cx + f / 2); for(let k = 1; k <= 6; k++){ const w = f + (t - f) * k / 6; ev('pointermove', 1, cx - w / 2); ev('pointermove', 2, cx + w / 2); } ev('pointerup', 1, cx - t / 2); ev('pointerup', 2, cx + t / 2); }, [from, to]);
+  const scaleOf = () => pg.locator('#rvCard img').evaluate(i => { const m = /scale\(([\d.]+)\)/.exec(i.style.transform); return m ? +m[1] : 1; });
+  const beforeZoom = patches.length; await pinch(80, 240); const z1 = await scaleOf();
+  ok(z1 > 2 && z1 <= 6, 'pinching out two fingers zooms the photo in (' + z1.toFixed(1) + '×)');
+  const d2 = await drag(-260); await d2.up(); await pg.waitForTimeout(250);
+  ok(patches.length === beforeZoom && /^8 \//.test(await ct()), 'while zoomed a long drag moves the photo and does NOT decide anything');
+  await pinch(240, 60); await pg.waitForTimeout(300);
+  ok(await scaleOf() === 1, 'pinching back in returns to normal size');
+  await pinch(80, 200); await pg.mouse.click(200, 400); await pg.waitForTimeout(80); await pg.mouse.click(200, 400); await pg.waitForTimeout(300);
+  ok(await scaleOf() === 1, 'double-tap while zoomed resets the zoom');
+  await pg.mouse.click(200, 400); await pg.waitForTimeout(80); await pg.mouse.click(200, 400); await pg.waitForTimeout(300);
+  ok(await scaleOf() > 2, 'double-tap on a normal photo zooms in');
+  await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('9 /')); await photoLoaded();
+  ok(await scaleOf() === 1, 'the next photo always starts at normal size');
+  await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-zoom.png'});
+  await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('10 /')); await photoLoaded();
+  events[7].label = null; patches.length && 0;
 
   // save failure: never skipped, retry works
   failPatch = true; await pg.click('.rvbtn.f'); await pg.waitForSelector('#rvToast.bad', {timeout: 5000});
-  ok(/Couldn.t save/.test(await pg.locator('#rvToast').innerText()) && events[7].label === null, 'if saving fails a red message appears and the decision is not counted as saved');
+  ok(/Couldn.t save/.test(await pg.locator('#rvToast').innerText()) && events[9].label === null, 'if saving fails a red message appears and the decision is not counted as saved');
   failPatch = false; await pg.click('#rvToast b'); await pg.waitForFunction(() => !document.querySelector('#rvToast.bad'), null, {timeout: 5000});
-  ok(events[7].label === 'false_detection', 'Retry saves it');
+  ok(events[9].label === 'false_detection', 'Retry saves it');
 
   // recent decisions
   await pg.click('[data-rv="recent"]'); await pg.waitForSelector('#rvList [data-rvopen]');
   ok(await pg.locator('#rvList [data-rvopen]').count() >= 8 && /Recent decisions/.test(await pg.locator('#rvList').innerText()), '☰ lists recent decisions');
+  const rows = await pg.locator('#rvList .row').evaluateAll(rs => rs.map(r => ({t: r.innerText, c: getComputedStyle(r).borderLeftColor})));
+  ok(rows.every(r => /Today|Yesterday|\w{3} \d/.test(r.t)) && rows.some(r => /← 👎 FALSE/.test(r.t)) && rows.some(r => /CASH 👍 →/.test(r.t)), 'every row shows its date and a ← FALSE or CASH → arrow tag');
+  ok(rows.filter(r => /FALSE/.test(r.t)).every(r => /224, 71, 58/.test(r.c)) && rows.filter(r => /CASH/.test(r.t)).every(r => /47, 166, 106/.test(r.c)), 'false rows have a red edge and cash rows a green edge');
+  await pg.locator('#rvList').evaluate(l => { l.scrollTop = 99999; });
+  const cb = await pg.locator('#rvList [data-rv="queue"]').boundingBox(); ok(cb && cb.y >= 0 && cb.y < 90 && cb.height >= 40, 'the Close button stays at the top, big enough to tap, even after scrolling the list down (y=' + (cb && cb.y.toFixed(0)) + ', h=' + (cb && cb.height.toFixed(0)) + ')');
+  await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-recent.png'});
+  await pg.click('#rvList [data-rv="queue"]'); await pg.waitForFunction(() => !document.querySelector('#rvList'), null, {timeout: 4000});
+  ok(true, 'Close returns to the review'); await pg.click('[data-rv="recent"]'); await pg.waitForSelector('#rvList [data-rvopen]');
   await pg.click('#rvList [data-rvopen]'); await pg.waitForSelector('#rvCard'); await photoLoaded();
   ok(/You: /.test(await pg.locator('#rvCard').innerText()), 'tapping one opens its photo with your decision');
   const flip = /Cash/.test(await pg.locator('#rvCard').innerText()) ? '.rvbtn.f' : '.rvbtn.c'; await pg.click(flip); await pg.waitForTimeout(300);
   ok(patches.at(-1).label === (flip === '.rvbtn.f' ? 'false_detection' : 'confirmed_cash'), 'and you can change it');
-  await pg.click('[data-rv="queue"]').catch(() => {}); await pg.evaluate(() => { const b = document.querySelector('[data-rv="queue"]'); if(b) b.click(); }); await pg.waitForTimeout(200);
+  await pg.click('#rvCard [data-rv="side"]').catch(() => {}); await pg.evaluate(() => { const b = document.querySelector('#rv [data-rv="queue"]'); if(b) b.click(); }); await pg.waitForTimeout(200);
 
   // close, reopen: only undecided remain; order toggle
   await pg.click('[data-rv="close"]'); await pg.waitForSelector('[data-rvstart]');
-  const left = events.filter(e => !e.label).length; ok(new RegExp('Review ' + left + ' detection').test(await pg.locator('[data-rvstart]').innerText()), 'leaving and coming back: it counts only the ones still undecided (' + left + ')');
-  await pg.click('[data-rvstart]'); await photoLoaded(); const first = await pg.locator('#rvCard img').evaluate(i => i.src); const firstUndecided = events.find(e => !e.label).event_uid;
+  const today = events.slice(0, N), left = today.filter(e => !e.label).length; ok(new RegExp('Review ' + left + ' · Today').test(await pg.locator('[data-rvstart]').innerText()), 'leaving and coming back: it counts only the ones still undecided (' + left + ')');
+  await pg.click('[data-rvstart]'); await photoLoaded(); const first = await pg.locator('#rvCard img').evaluate(i => i.src); const firstUndecided = today.find(e => !e.label).event_uid;
   ok(first.includes('ann-' + firstUndecided + '.svg'), 'it resumes at the oldest undecided one (' + firstUndecided + ')');
   await pg.click('[data-rv="order"]'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('1 /')); await photoLoaded(); await pg.waitForTimeout(200);
-  const newest = events.filter(e => !e.label).slice(-1)[0].event_uid; ok((await pg.locator('#rvCard img').evaluate(i => i.src)).includes('ann-' + newest + '.svg'), 'the order switch gives newest first (' + newest + ')');
+  const newest = today.filter(e => !e.label).slice(-1)[0].event_uid; ok((await pg.locator('#rvCard img').evaluate(i => i.src)).includes('ann-' + newest + '.svg'), 'the order switch gives newest first (' + newest + ')');
   await pg.click('[data-rv="order"]'); await pg.waitForTimeout(400);
 
   // finish everything with the keyboard, then "check for new"
   for(let k = 0; k < left + 2; k++){ if(await pg.locator('#rvCard .rvmsg [data-rv="reload"]').count()) break; await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(40); }
   await pg.waitForSelector('#rvCard [data-rv="reload"]', {timeout: 8000});
-  ok(/All caught up/.test(await pg.locator('#rvCard').innerText()) && events.every(e => e.label), 'when the queue is finished: "All caught up" and nothing is left unlabelled');
+  ok(/All caught up/.test(await pg.locator('#rvCard').innerText()) && today.every(e => e.label), 'when the queue is finished: "All caught up" and nothing is left unlabelled');
   events.push({...events[0], id: id(99), event_uid: 'e99', label: null, labelled_at: null, detected_at: new Date().toISOString(), snapshot_raw_path: 'u1/raw99', snapshot_annotated_path: 'u1/ann99', match_status: 'unmatched', matched_payment: null});
   await pg.click('#rvCard [data-rv="reload"]'); await pg.waitForFunction(() => /1 \/ 1/.test(document.querySelector('#rvCt').innerText), null, {timeout: 6000});
   ok(true, 'a new detection that arrives later shows up on "Check for new" (1 / 1)');
