@@ -3096,7 +3096,8 @@ function rvKey(e){
 function rvBindDrag(stage){
   let d = null, tap = 0; const ptr = new Map(), z = {s: 1, x: 0, y: 0}; let pinch = null;
   const card = () => $('#rvCard'), im = () => $('#rvCard img');
-  const clampZ = () => { const w = stage.clientWidth, h = stage.clientHeight, mx = (z.s - 1) * w / 2, my = (z.s - 1) * h / 2; z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y)); };
+  const geo = () => { const r = stage.getBoundingClientRect(), i = im(); return {cx: r.left + r.width / 2, cy: r.top + r.height / 2, sw: r.width, sh: r.height, iw: i ? i.clientWidth : r.width, ih: i ? i.clientHeight : r.height}; };
+  const clampZ = () => { const g = geo(), mx = Math.max(0, (z.s * g.iw - g.sw) / 2), my = Math.max(0, (z.s * g.ih - g.sh) / 2); z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y)); };
   const applyZ = (snap) => { const i = im(); if(!i) return; i.style.transition = snap ? 'transform .18s ease' : ''; i.style.transform = z.s > 1 ? `translate(${z.x}px,${z.y}px) scale(${z.s})` : ''; };
   const resetZ = (snap) => { z.s = 1; z.x = 0; z.y = 0; applyZ(snap); };
   stage.rvResetZoom = () => resetZ(false);
@@ -3104,12 +3105,12 @@ function rvBindDrag(stage){
   stage.addEventListener('pointerdown', e => {
     if(e.target.closest('[data-rv]') || !rv || rv.loading || !rvEv()) return;
     ptr.set(e.pointerId, {x: e.clientX, y: e.clientY}); try{ stage.setPointerCapture(e.pointerId); }catch(_){}
-    if(ptr.size === 2){ const m = mid(); pinch = {dist: m.dist, s: z.s, mx: m.x, my: m.y, zx: z.x, zy: z.y}; d = null; const c = card(); c.classList.add('snap'); c.style.transform = ''; return; }
+    if(ptr.size === 2){ const m = mid(), g = geo(); pinch = {dist: m.dist, s: z.s, ux: (m.x - g.cx - z.x) / z.s, uy: (m.y - g.cy - z.y) / z.s}; d = null; const c = card(); c.classList.add('snap'); c.style.transform = ''; return; }
     d = {x: e.clientX, y: e.clientY, t: Date.now(), moved: false, px: e.clientX, py: e.clientY};
   });
   stage.addEventListener('pointermove', e => {
     if(!ptr.has(e.pointerId)) return; ptr.set(e.pointerId, {x: e.clientX, y: e.clientY});
-    if(pinch && ptr.size >= 2){ const m = mid(); z.s = Math.max(1, Math.min(6, pinch.s * m.dist / pinch.dist)); z.x = pinch.zx + (m.x - pinch.mx); z.y = pinch.zy + (m.y - pinch.my); clampZ(); applyZ(false); return; }
+    if(pinch && ptr.size >= 2){ const m = mid(), g = geo(); z.s = Math.max(1, Math.min(6, pinch.s * m.dist / pinch.dist)); z.x = (m.x - g.cx) - z.s * pinch.ux; z.y = (m.y - g.cy) - z.s * pinch.uy; clampZ(); applyZ(false); return; }
     if(!d) return;
     if(z.s > 1.02){ const dx = e.clientX - d.px, dy = e.clientY - d.py; d.px = e.clientX; d.py = e.clientY; if(Math.abs(e.clientX - d.x) > 6 || Math.abs(e.clientY - d.y) > 6) d.moved = true; z.x += dx; z.y += dy; clampZ(); applyZ(false); return; }   // zoomed in: one finger moves the photo
     const dx = e.clientX - d.x; if(Math.abs(dx) > 8) d.moved = true; if(!d.moved) return;
@@ -3121,7 +3122,7 @@ function rvBindDrag(stage){
     if(!d) return; const dx = e.clientX - d.x, w = stage.clientWidth, dt = Math.max(Date.now() - d.t, 1), v = Math.abs(dx) / dt, was = d; d = null;
     if(!was.moved){                                                                                    // a tap: two quick taps zoom in or back out
       if(!rv || e.target.closest('[data-rv]') || Date.now() - was.t > 400) return;
-      const now = Date.now(); if(now - tap < 320){ tap = 0; if(z.s > 1.05) resetZ(true); else { z.s = 2.5; z.x = 0; z.y = 0; applyZ(true); } } else tap = now; return;
+      const now = Date.now(); if(now - tap < 320){ tap = 0; if(z.s > 1.05) resetZ(true); else { const g = geo(); z.s = 2.5; z.x = (e.clientX - g.cx) * (1 - z.s); z.y = (e.clientY - g.cy) * (1 - z.s); clampZ(); applyZ(true); } } else tap = now; return;
     }
     if(z.s > 1.02) return;                                                                             // panning a zoomed photo goes nowhere
     const dir = dx < 0 ? 1 : -1, c = card(), back = () => { c.classList.add('snap'); c.style.transform = ''; };     // swipe left = next, swipe right = previous
