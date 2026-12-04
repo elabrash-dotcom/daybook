@@ -1,0 +1,152 @@
+// Mobile UI test for Review mode (swipe / buttons, undo, back, order, resume, failures). Mocked backend.
+// Usage: node cash_review_ui.js <dir-with-node_modules/@supabase/supabase-js>   (serve the repo on :8765)
+const { chromium, devices } = require('playwright');
+const S = process.argv[2];
+const b64 = o => Buffer.from(JSON.stringify(o)).toString('base64url');
+const exp = Math.floor(Date.now()/1000) + 36000;
+const tok = b64({alg:'HS256',typ:'JWT'}) + '.' + b64({sub:'u1', exp, role:'authenticated', aud:'authenticated'}) + '.sig';
+const user = {id:'u1', aud:'authenticated', role:'authenticated', email:'x@example.com', app_metadata:{}, user_metadata:{}, created_at:'2026-01-01T00:00:00Z'};
+const sess = {access_token:tok, refresh_token:'r', expires_in:36000, expires_at:exp, token_type:'bearer', user};
+const now = Date.now(), N = 60;
+const id = i => `00000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
+const events = Array.from({length:N}, (_, i) => ({ id:id(i), preserve:false, user_hold:false, store_key:'mcc', event_uid:'e'+i, detected_at:new Date(now - (N - i) * 600e3).toISOString(), kind:'cash', confidence:0.5 + (i % 40) / 100, track_id:String(i),
+  bbox:null, detections:[], frame_width:3840, frame_height:2160, snapshot_raw_path: i === 6 ? null : 'u1/raw'+i, snapshot_annotated_path: i === 6 ? null : 'u1/ann'+i, clip_path:null,
+  match_status: i === 5 ? 'matched' : 'unmatched', matched_payment_id:null, match_delta_seconds:null, match_locked:false, match_note:null, label:null, label_note:null, labelled_at:null,
+  matched_payment: i === 5 ? {source_ref:'T00M64', cash_amount:150, total_amount:150, paid_at:new Date(now - (N - 5) * 600e3 + 11e3).toISOString()} : null }));
+const patches = [], imgReqs = [], linkCalls = [], errors = []; let failPatch = false;
+const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="${c}"/><rect x="760" y="380" width="120" height="80" fill="none" stroke="#3f3" stroke-width="8"/><text x="60" y="140" font-size="90" fill="#fff">${t}</text></svg>`;
+
+(async () => {
+  const br = await chromium.launch(); const ctx = await br.newContext({...devices['iPhone 13']});
+  await ctx.addInitScript(([k, v]) => { try{ localStorage.setItem(k, v); localStorage.removeItem('rvOrder'); }catch(_){} }, ['sb-scjfvvwylrgpbrmdsjxb-auth-token', JSON.stringify(sess)]);
+  await ctx.route('https://cdn.jsdelivr.net/**', r => r.fulfill({path: S + '/node_modules/@supabase/supabase-js/dist/umd/supabase.js', contentType:'application/javascript'}));
+  await ctx.route('https://fonts.googleapis.com/**', r => r.fulfill({body:'', contentType:'text/css'}));
+  await ctx.route('http://localhost:8765/_img/**', async r => { const n = r.request().url().split('/_img/')[1]; imgReqs.push(n); await new Promise(res => setTimeout(res, 60)); r.fulfill({body: svg(n, /raw/.test(n) ? '#556' : '#654'), contentType:'image/svg+xml'}); });
+  await ctx.route('https://scjfvvwylrgpbrmdsjxb.supabase.co/**', async r => {
+    const u = new URL(r.request().url()), m = r.request().method(), p = u.pathname;
+    const H = {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*','access-control-expose-headers':'content-range'};
+    const J = (o, st=200) => r.fulfill({status:st, contentType:'application/json', headers:H, body: JSON.stringify(o)});
+    if(m === 'OPTIONS') return r.fulfill({status:204, headers:H});
+    if(p.endsWith('/cash/sync/status')) return J({ok:true, ready:true, active:null, last_job:null, last_ok:null, scheduled:[], server_time:new Date().toISOString()});
+    if(p.endsWith('/cash/images')){ const ids = JSON.parse(r.request().postData()).event_ids; linkCalls.push(ids.length); const items = {};
+      for(const x of ids){ const e = events.find(q => q.id === x); if(e) items[x] = {raw: e.snapshot_raw_path ? `http://localhost:8765/_img/raw-${e.event_uid}.svg` : null, annotated: e.snapshot_annotated_path ? `http://localhost:8765/_img/ann-${e.event_uid}.svg` : null, clip:null}; }
+      return J({ok:true, items}); }
+    if(p.startsWith('/functions/v1/agent-gateway')) return J({ok:true});
+    if(p.startsWith('/auth/v1/user')) return J(user);
+    const cr = list => r.fulfill({status:200, contentType:'application/json', headers:{...H, 'content-range':`0-0/${list.length}`}, body: m === 'HEAD' ? '' : JSON.stringify(list)});
+    if(p === '/rest/v1/cash_events'){
+      if(m === 'PATCH'){ const b = JSON.parse(r.request().postData() || '{}'), uid = (u.searchParams.get('id') || '').replace('eq.', ''); patches.push({id: uid, ...b});
+        if(failPatch) return J({message:'boom'}, 500);
+        const e = events.find(q => q.id === uid); if(e){ Object.assign(e, b); if('label' in b) e.labelled_at = b.label ? new Date().toISOString() : null; }
+        return r.fulfill({status:200, contentType:'application/json', headers:H, body: JSON.stringify(e ? [{id:uid}] : [])}); }
+      let rows = events.slice(); const lab = u.searchParams.get('label');
+      if(lab === 'is.null') rows = rows.filter(e => !e.label); else if(lab === 'not.is.null') rows = rows.filter(e => e.label);
+      const ord = u.searchParams.get('order') || '';
+      if(ord.startsWith('labelled_at')) rows.sort((a, b) => String(b.labelled_at).localeCompare(String(a.labelled_at))); else rows.sort((a, b) => ord.includes('.asc') ? a.detected_at.localeCompare(b.detected_at) : b.detected_at.localeCompare(a.detected_at));
+      const off = +u.searchParams.get('offset') || 0, lim = +u.searchParams.get('limit') || 1000; return cr(rows.slice(off, off + lim));
+    }
+    if(p === '/rest/v1/agents') return J([{id:'a1', slug:'stockwise', name:'StockWise', description:'', status:'active'}]);
+    if(p.startsWith('/rest/v1/')) return cr([]);
+    return J({});
+  });
+  const pg = await ctx.newPage();
+  pg.on('pageerror', e => { if(!/rt-settings-app|realtime/.test(e.message)) errors.push(e.message); });
+  const ok = (c, m) => { if(!c){ console.log('FAIL', m); process.exitCode = 1; } else console.log('ok  ', m); };
+  const ct = () => pg.locator('#rvCt').innerText();
+  const photoLoaded = () => pg.waitForFunction(() => { const i = document.querySelector('#rvCard img'); return i && i.complete && i.naturalWidth > 0; }, null, {timeout: 8000});
+  const drag = async (dx, steps = 8) => { const b = await pg.locator('#rvStage').boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2; await pg.mouse.move(x, y); await pg.mouse.down(); for(let k = 1; k <= steps; k++) await pg.mouse.move(x + dx * k / steps, y + 4); return {up: () => pg.mouse.up()}; };
+
+  await pg.goto('http://localhost:8765/index.html'); await pg.waitForSelector('[data-cash]', {timeout: 20000}); await pg.click('[data-cash]'); await pg.waitForSelector('[data-rvstart]');
+  ok(/Review 60 detections/.test(await pg.locator('[data-rvstart]').innerText()), 'entry button at the top shows how many are waiting');
+  await pg.click('[data-rvstart]'); await pg.waitForSelector('#rvCard'); await photoLoaded();
+  ok(await ct() === '1 / 60', 'starts at 1 of 60: ' + await ct());
+  ok(/e0\b/.test(await pg.locator('#rvCard img').evaluate(i => i.src)) || /ann-e0\.svg/.test(await pg.locator('#rvCard img').evaluate(i => i.src)), 'oldest detection first (and the annotated photo is shown)');
+  const lay = await pg.evaluate(() => { const v = innerHeight, q = s => document.querySelector(s).getBoundingClientRect(); return {v, top: q('.rvtop').height, bar: q('.rvbar').height, stage: q('#rvStage').height, img: q('#rvCard img').height, edge: q('.rvedge').width, chip: Math.max(...[...document.querySelectorAll('#rvCard .rvchip')].map(e => e.getBoundingClientRect().height))}; });
+  ok(lay.stage / lay.v > 0.74 && lay.top < 56 && lay.bar < 90 && lay.edge <= 14 && lay.chip < 26, `slim chrome: photo area ${(100 * lay.stage / lay.v).toFixed(0)}% of the screen, top bar ${lay.top.toFixed(0)}px, buttons bar ${lay.bar.toFixed(0)}px, edge strips ${lay.edge}px, chips ${lay.chip.toFixed(0)}px tall`);
+  const edges = await pg.evaluate(() => [...document.querySelectorAll('.rvedge')].map(e => ({t: e.textContent, c: getComputedStyle(e).backgroundColor})));
+  ok(edges.length === 2 && /FALSE/.test(edges[0].t) && /CASH/.test(edges[1].t) && /224, 71, 58/.test(edges[0].c) && /47, 166, 106/.test(edges[1].c), 'the photo itself says FALSE on a red left edge and CASH on a green right edge');
+  ok(/No sale found/.test(await pg.locator('#rvCard').innerText()) && /\d+:\d\d/.test(await pg.locator('#rvCard').innerText()), 'time, confidence and "No sale found" are shown on the photo');
+  await pg.waitForTimeout(500);
+  ok(linkCalls[0] >= 8, 'photo links for the next ' + linkCalls[0] + ' are requested in ONE call');
+  ok(['ann-e1.svg', 'ann-e2.svg', 'ann-e3.svg'].every(n => imgReqs.includes(n)), 'the next three photos are already downloading in the background');
+  await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-1.png'});
+
+  // buttons
+  await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('2 /')); await photoLoaded();
+  ok(patches.at(-1).id === id(0) && patches.at(-1).label === 'confirmed_cash' && Object.keys(patches.at(-1)).length === 2, '👍 saves Confirmed cash for the first one (a single small update)');
+  ok(/Cash/.test(await pg.locator('#rvToast').innerText()) && /UNDO/.test(await pg.locator('#rvToast').innerText()), 'an UNDO bar appears');
+  await pg.click('.rvbtn.f'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('3 /')); await photoLoaded();
+  ok(patches.at(-1).id === id(1) && patches.at(-1).label === 'false_detection', '👎 saves False detection for the second');
+
+  // swipe: colours while dragging, short pull does nothing, long pull saves
+  let before = patches.length; let d = await drag(-60);
+  const tintL = await pg.evaluate(() => { const t = document.querySelector('#rvTint'); return {o: +getComputedStyle(t).opacity, bg: getComputedStyle(t).backgroundColor, tx: t.textContent}; });
+  ok(tintL.o > 0.1 && /224, 71, 58/.test(tintL.bg), 'dragging left turns the screen RED' + ' (' + tintL.tx + ')');
+  await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-drag-left.png'}); await d.up(); await pg.waitForTimeout(300);
+  ok(patches.length === before && await ct() === '3 / 60', 'a short pull springs back: nothing saved, same photo');
+  d = await drag(70);
+  const tintR = await pg.evaluate(() => ({bg: getComputedStyle(document.querySelector('#rvTint')).backgroundColor, tx: document.querySelector('#rvTint').textContent})); ok(/47, 166, 106/.test(tintR.bg) && /CASH/.test(tintR.tx), 'dragging right turns the screen GREEN and says CASH');
+  await d.up(); await pg.waitForTimeout(300); ok(patches.length === before, 'a 70px pull is still too short to count');
+  d = await drag(-260); await d.up(); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('4 /')); await photoLoaded();
+  ok(patches.at(-1).id === id(2) && patches.at(-1).label === 'false_detection', 'a long swipe left saves False');
+  d = await drag(260); await d.up(); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('5 /')); await photoLoaded();
+  ok(patches.at(-1).id === id(3) && patches.at(-1).label === 'confirmed_cash', 'a long swipe right saves Cash');
+
+  // undo
+  await pg.click('#rvToast b'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('4 /')); await pg.waitForTimeout(150);
+  ok(patches.at(-1).id === id(3) && patches.at(-1).label === null, 'UNDO clears that decision and returns to the same photo');
+  ok(events[3].label === null, 'and it is back in the to-review list');
+  // back + re-decide jumps forward to where you were
+  await pg.click('[data-rv="back"]'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('3 /')); await photoLoaded();
+  ok(/You: 👎 False/.test(await pg.locator('#rvCard').innerText()), '⟲ Back shows the earlier photo with what you chose');
+  await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('4 /')); await photoLoaded();
+  ok(patches.at(-1).id === id(2) && patches.at(-1).label === 'confirmed_cash' && events[2].label === 'confirmed_cash', 'changing it overwrites the label and returns you to where you were (not the start)');
+  // matched event and a missing photo
+  await pg.click('.rvbtn.f'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('5 /')); await pg.waitForTimeout(100);
+  await pg.click('.rvbtn.f'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('6 /')); await photoLoaded();
+  ok(/T00M64/.test(await pg.locator('#rvCard').innerText()) && /\$150/.test(await pg.locator('#rvCard').innerText()), 'a matched detection shows its sale (T00M64 $150) on the photo and stays in the queue');
+  await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('7 /')); await pg.waitForTimeout(300);
+  ok(/No photo was uploaded/.test(await pg.locator('#rvCard').innerText()), 'a detection with no photo says so (and can still be decided)');
+  // tap the photo to flip raw/boxes
+  await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('8 /')); await photoLoaded();
+  const s1 = await pg.locator('#rvCard img').evaluate(i => i.src); await pg.mouse.click(200, 400); await pg.waitForFunction(o => { const i = document.querySelector('#rvCard img'); return i && i.src !== o && i.naturalWidth > 0; }, s1, {timeout: 6000});
+  ok(/raw-e7\.svg/.test(await pg.locator('#rvCard img').evaluate(i => i.src)), 'tapping the photo flips to the raw frame');
+  await pg.mouse.click(200, 400); await photoLoaded();
+
+  // save failure: never skipped, retry works
+  failPatch = true; await pg.click('.rvbtn.f'); await pg.waitForSelector('#rvToast.bad', {timeout: 5000});
+  ok(/Couldn.t save/.test(await pg.locator('#rvToast').innerText()) && events[7].label === null, 'if saving fails a red message appears and the decision is not counted as saved');
+  failPatch = false; await pg.click('#rvToast b'); await pg.waitForFunction(() => !document.querySelector('#rvToast.bad'), null, {timeout: 5000});
+  ok(events[7].label === 'false_detection', 'Retry saves it');
+
+  // recent decisions
+  await pg.click('[data-rv="recent"]'); await pg.waitForSelector('#rvList [data-rvopen]');
+  ok(await pg.locator('#rvList [data-rvopen]').count() >= 8 && /Recent decisions/.test(await pg.locator('#rvList').innerText()), '☰ lists recent decisions');
+  await pg.click('#rvList [data-rvopen]'); await pg.waitForSelector('#rvCard'); await photoLoaded();
+  ok(/You: /.test(await pg.locator('#rvCard').innerText()), 'tapping one opens its photo with your decision');
+  const flip = /Cash/.test(await pg.locator('#rvCard').innerText()) ? '.rvbtn.f' : '.rvbtn.c'; await pg.click(flip); await pg.waitForTimeout(300);
+  ok(patches.at(-1).label === (flip === '.rvbtn.f' ? 'false_detection' : 'confirmed_cash'), 'and you can change it');
+  await pg.click('[data-rv="queue"]').catch(() => {}); await pg.evaluate(() => { const b = document.querySelector('[data-rv="queue"]'); if(b) b.click(); }); await pg.waitForTimeout(200);
+
+  // close, reopen: only undecided remain; order toggle
+  await pg.click('[data-rv="close"]'); await pg.waitForSelector('[data-rvstart]');
+  const left = events.filter(e => !e.label).length; ok(new RegExp('Review ' + left + ' detection').test(await pg.locator('[data-rvstart]').innerText()), 'leaving and coming back: it counts only the ones still undecided (' + left + ')');
+  await pg.click('[data-rvstart]'); await photoLoaded(); const first = await pg.locator('#rvCard img').evaluate(i => i.src); const firstUndecided = events.find(e => !e.label).event_uid;
+  ok(first.includes('ann-' + firstUndecided + '.svg'), 'it resumes at the oldest undecided one (' + firstUndecided + ')');
+  await pg.click('[data-rv="order"]'); await pg.waitForFunction(() => document.querySelector('#rvCt').innerText.startsWith('1 /')); await photoLoaded(); await pg.waitForTimeout(200);
+  const newest = events.filter(e => !e.label).slice(-1)[0].event_uid; ok((await pg.locator('#rvCard img').evaluate(i => i.src)).includes('ann-' + newest + '.svg'), 'the order switch gives newest first (' + newest + ')');
+  await pg.click('[data-rv="order"]'); await pg.waitForTimeout(400);
+
+  // finish everything with the keyboard, then "check for new"
+  for(let k = 0; k < left + 2; k++){ if(await pg.locator('#rvCard .rvmsg [data-rv="reload"]').count()) break; await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(40); }
+  await pg.waitForSelector('#rvCard [data-rv="reload"]', {timeout: 8000});
+  ok(/All caught up/.test(await pg.locator('#rvCard').innerText()) && events.every(e => e.label), 'when the queue is finished: "All caught up" and nothing is left unlabelled');
+  events.push({...events[0], id: id(99), event_uid: 'e99', label: null, labelled_at: null, detected_at: new Date().toISOString(), snapshot_raw_path: 'u1/raw99', snapshot_annotated_path: 'u1/ann99', match_status: 'unmatched', matched_payment: null});
+  await pg.click('#rvCard [data-rv="reload"]'); await pg.waitForFunction(() => /1 \/ 1/.test(document.querySelector('#rvCt').innerText), null, {timeout: 6000});
+  ok(true, 'a new detection that arrives later shows up on "Check for new" (1 / 1)');
+  await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-2.png'});
+  ok(!(await pg.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'no horizontal scroll at phone width');
+  await pg.click('[data-rv="close"]'); await pg.waitForSelector('[data-rvstart]');
+  ok(errors.length === 0, 'no JS errors: ' + errors.join(' | '));
+  await br.close();
+})();
