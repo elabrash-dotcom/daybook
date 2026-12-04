@@ -1,4 +1,4 @@
-// Mobile UI test for Review mode (swipe / buttons, undo, back, order, resume, failures). Mocked backend.
+// Mobile UI test for Review mode (buttons decide, swipe browses, undo, back, order, resume, failures). Mocked backend.
 // Usage: node cash_review_ui.js <dir-with-node_modules/@supabase/supabase-js>   (serve the repo on :8765)
 const { chromium, devices } = require('playwright');
 const S = process.argv[2];
@@ -73,37 +73,39 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   await pg.click('[data-rvstart]'); await pg.waitForSelector('#rvCard'); await photoLoaded();
   ok(/60 left · 0 done/.test(await ct()) && /Today · oldest first/.test(await ct()), 'the counter says what is left and what is done, with the range and order: ' + (await ct()).replace(/\n/g, ' | '));
   ok(/e0\b/.test(await pg.locator('#rvCard img').evaluate(i => i.src)) || /ann-e0\.svg/.test(await pg.locator('#rvCard img').evaluate(i => i.src)), 'oldest detection first (and the annotated photo is shown)');
-  const lay = await pg.evaluate(() => { const v = innerHeight, q = s => document.querySelector(s).getBoundingClientRect(); return {v, top: q('.rvtop').height, bar: q('.rvbar').height, stage: q('#rvStage').height, img: q('#rvCard img').height, edge: q('.rvedge').width, chip: Math.max(...[...document.querySelectorAll('#rvCard .rvchip')].map(e => e.getBoundingClientRect().height))}; });
-  ok(lay.stage / lay.v > 0.74 && lay.top < 56 && lay.bar < 90 && lay.edge <= 14 && lay.chip < 26, `slim chrome: photo area ${(100 * lay.stage / lay.v).toFixed(0)}% of the screen, top bar ${lay.top.toFixed(0)}px, buttons bar ${lay.bar.toFixed(0)}px, edge strips ${lay.edge}px, chips ${lay.chip.toFixed(0)}px tall`);
-  const edges = await pg.evaluate(() => [...document.querySelectorAll('.rvedge')].map(e => ({t: e.textContent, c: getComputedStyle(e).backgroundColor})));
-  ok(edges.length === 2 && /FALSE/.test(edges[0].t) && /CASH/.test(edges[1].t) && /224, 71, 58/.test(edges[0].c) && /47, 166, 106/.test(edges[1].c), 'the photo itself says FALSE on a red left edge and CASH on a green right edge');
+  const lay = await pg.evaluate(() => { const v = innerHeight, q = s => document.querySelector(s).getBoundingClientRect(); return {v, top: q('.rvtop').height, bar: q('.rvbar').height, stage: q('#rvStage').height, img: q('#rvCard img').height, note: q('.rvnote').height, chip: Math.max(...[...document.querySelectorAll('#rvCard .rvchip')].map(e => e.getBoundingClientRect().height))}; });
+  ok(lay.stage / lay.v > 0.74 && lay.top < 56 && lay.bar < 90 && lay.note <= 34 && lay.chip < 26, `slim chrome: photo area ${(100 * lay.stage / lay.v).toFixed(0)}% of the screen, top bar ${lay.top.toFixed(0)}px, message row ${lay.note.toFixed(0)}px, buttons bar ${lay.bar.toFixed(0)}px, chips ${lay.chip.toFixed(0)}px tall`);
+  ok(!await pg.locator('.rvedge, .rvtint').count() && await pg.locator('.rvnav').count() === 2, 'no red/green edges any more (swiping does not decide); small ‹ › arrows sit on the photo sides');
   ok(/No sale found/.test(await pg.locator('#rvCard').innerText()) && /\d+:\d\d/.test(await pg.locator('#rvCard').innerText()), 'time, confidence and "No sale found" are shown on the photo');
   await pg.waitForTimeout(500);
   ok(linkCalls[0] >= 8, 'photo links for the next ' + linkCalls[0] + ' are requested in ONE call');
   ok(['ann-e1.svg', 'ann-e2.svg', 'ann-e3.svg'].every(n => imgReqs.includes(n)), 'the next three photos are already downloading in the background');
-  ok(/←/.test(await pg.locator('.rvbtn.f').innerText()) && /→/.test(await pg.locator('.rvbtn.c').innerText()), 'the buttons carry arrows that match the swipe directions (← false, → cash)');
+  ok(/False/.test(await pg.locator('.rvbtn.f').innerText()) && /Cash/.test(await pg.locator('.rvbtn.c').innerText()) && !/[←→]/.test(await pg.locator('.rvbar').innerText()), 'the two buttons are labelled False and Cash (no arrows)');
   await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-1.png'});
 
   // buttons
   await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '2'); await photoLoaded();
   ok(patches.at(-1).id === id(0) && patches.at(-1).label === 'confirmed_cash' && Object.keys(patches.at(-1)).length === 2, '👍 saves Confirmed cash for the first one (a single small update)');
   ok(/Cash/.test(await pg.locator('#rvToast').innerText()) && /UNDO/.test(await pg.locator('#rvToast').innerText()), 'an UNDO bar appears');
+  const over = await pg.evaluate(() => { const t = document.querySelector('#rvToast').getBoundingClientRect(), hit = r => !(r.right <= t.left || r.left >= t.right || r.bottom <= t.top || r.top >= t.bottom);
+    const others = [...document.querySelectorAll('.rvtop button, .rvct, .rvbtn, #rvStage, #rvCard .rvchip, .rvnav')].filter(e => hit(e.getBoundingClientRect())).map(e => e.className || e.id || e.tagName); return others; });
+  ok(over.length === 0, 'the UNDO bar covers nothing (top icons, counter, photo, chips, buttons): overlaps = ' + JSON.stringify(over));
   await pg.click('.rvbtn.f'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '3'); await photoLoaded();
   ok(patches.at(-1).id === id(1) && patches.at(-1).label === 'false_detection', '👎 saves False detection for the second');
 
-  // swipe: colours while dragging, short pull does nothing, long pull saves
-  let before = patches.length; let d = await drag(-60);
-  const tintL = await pg.evaluate(() => { const t = document.querySelector('#rvTint'); return {o: +getComputedStyle(t).opacity, bg: getComputedStyle(t).backgroundColor, tx: t.textContent}; });
-  ok(tintL.o > 0.1 && /224, 71, 58/.test(tintL.bg), 'dragging left turns the screen RED' + ' (' + tintL.tx + ')');
-  await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-drag-left.png'}); await d.up(); await pg.waitForTimeout(300);
-  ok(patches.length === before && (await pg.locator('#rvCt').getAttribute('data-i')) === '3', 'a short pull springs back: nothing saved, same photo');
-  d = await drag(70);
-  const tintR = await pg.evaluate(() => ({bg: getComputedStyle(document.querySelector('#rvTint')).backgroundColor, tx: document.querySelector('#rvTint').textContent})); ok(/47, 166, 106/.test(tintR.bg) && /CASH/.test(tintR.tx), 'dragging right turns the screen GREEN and says CASH');
-  await d.up(); await pg.waitForTimeout(300); ok(patches.length === before, 'a 70px pull is still too short to count');
+  // swiping only browses
+  let before = patches.length; let d = await drag(-40); await d.up(); await pg.waitForTimeout(300);
+  ok(patches.length === before && (await pg.locator('#rvCt').getAttribute('data-i')) === '3', 'a short pull springs back: same photo, nothing changes');
   d = await drag(-260); await d.up(); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '4'); await photoLoaded();
-  ok(patches.at(-1).id === id(2) && patches.at(-1).label === 'false_detection', 'a long swipe left saves False');
-  d = await drag(260); await d.up(); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '5'); await photoLoaded();
-  ok(patches.at(-1).id === id(3) && patches.at(-1).label === 'confirmed_cash', 'a long swipe right saves Cash');
+  ok(patches.length === before && events[2].label === null, 'swiping LEFT shows the NEXT photo and decides nothing');
+  d = await drag(260); await d.up(); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '3'); await photoLoaded();
+  ok(patches.length === before, 'swiping RIGHT goes back to the previous photo, still nothing decided');
+  await pg.click('.rvnav.r'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '4'); await pg.click('.rvnav.l'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '3'); await photoLoaded();
+  ok(patches.length === before, 'the ‹ › arrows on the photo do the same');
+  await pg.click('.rvbtn.f'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '4'); await photoLoaded();
+  ok(patches.at(-1).id === id(2) && patches.at(-1).label === 'false_detection', 'the 👎 button saves False');
+  await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '5'); await photoLoaded();
+  ok(patches.at(-1).id === id(3) && patches.at(-1).label === 'confirmed_cash', 'the 👍 button saves Cash');
 
   // undo
   await pg.click('#rvToast b'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '4'); await pg.waitForTimeout(150);
@@ -155,7 +157,7 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   await pg.click('[data-rv="recent"]'); await pg.waitForSelector('#rvList [data-rvopen]');
   ok(await pg.locator('#rvList [data-rvopen]').count() >= 8 && /Recent decisions/.test(await pg.locator('#rvList').innerText()), '☰ lists recent decisions');
   const rows = await pg.locator('#rvList .row').evaluateAll(rs => rs.map(r => ({t: r.innerText, c: getComputedStyle(r).borderLeftColor})));
-  ok(rows.every(r => /Today|Yesterday|\w{3} \d/.test(r.t)) && rows.some(r => /← 👎 FALSE/.test(r.t)) && rows.some(r => /CASH 👍 →/.test(r.t)), 'every row shows its date and a ← FALSE or CASH → arrow tag');
+  ok(rows.every(r => /Today|Yesterday|\w{3} \d/.test(r.t)) && rows.some(r => /👎 FALSE/.test(r.t)) && rows.some(r => /👍 CASH/.test(r.t)), 'every row shows its date and a 👎 FALSE or 👍 CASH tag');
   ok(rows.filter(r => /FALSE/.test(r.t)).every(r => /224, 71, 58/.test(r.c)) && rows.filter(r => /CASH/.test(r.t)).every(r => /47, 166, 106/.test(r.c)), 'false rows have a red edge and cash rows a green edge');
   await pg.locator('#rvList').evaluate(l => { l.scrollTop = 99999; });
   const cb = await pg.locator('#rvList [data-rv="queue"]').boundingBox(); ok(cb && cb.y >= 0 && cb.y < 90 && cb.height >= 40, 'the Close button stays at the top, big enough to tap, even after scrolling the list down (y=' + (cb && cb.y.toFixed(0)) + ', h=' + (cb && cb.height.toFixed(0)) + ')');
@@ -183,8 +185,13 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   await pg.click('[data-rv="order"]'); await pg.waitForFunction(() => /oldest first/.test(document.querySelector('#rvCt').innerText), null, {timeout: 6000}); await photoLoaded(); await pg.waitForTimeout(200);
   ok((await pg.locator('#rvCard img').evaluate(i => i.src)) === there && /3 done/.test(await ct()), 'switching back also keeps the same photo and the done count');
 
-  // finish everything with the keyboard, then "check for new"
-  for(let k = 0; k < left + 2; k++){ if(await pg.locator('#rvCard .rvmsg [data-rv="reload"]').count()) break; await pg.keyboard.press('ArrowLeft'); await pg.waitForTimeout(40); }
+  // skip one photo, decide the rest: the skipped one must come back (not "all caught up")
+  await pg.waitForTimeout(300); const skippedSrc = await pg.locator('#rvCard img').evaluate(i => i.src);
+  await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(200);
+  for(let k = 0; k < left + 4 && today.filter(e => !e.label).length > 1; k++){ await pg.keyboard.press('f'); await pg.waitForTimeout(220); }
+  await pg.waitForTimeout(400); await photoLoaded();
+  ok((await pg.locator('#rvCard img').evaluate(i => i.src)) === skippedSrc && /1 left/.test(await ct()), 'the photo you skipped comes back at the end: ' + (await ct()).replace(/\n/g, ' | '));
+  await pg.keyboard.press('f'); await pg.waitForTimeout(300);
   await pg.waitForSelector('#rvCard [data-rv="reload"]', {timeout: 8000});
   ok(/All caught up/.test(await pg.locator('#rvCard').innerText()) && today.every(e => e.label), 'when the queue is finished: "All caught up" and nothing is left unlabelled');
   const nowT = Date.now(), mk = (n, extra) => ({...events[0], id: id(200 + n), event_uid: 'new' + n, label: null, labelled_at: null, detected_at: new Date(nowT - (4 - n) * 3000).toISOString(), snapshot_raw_path: 'u1/rawn' + n, snapshot_annotated_path: 'u1/annn' + n, match_status: 'unmatched', matched_payment: null, ...extra});
@@ -201,6 +208,8 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   ok(/Detection at \d{1,2}:\d\d:\d\d/.test(panel) && /I57L18 · \$15\.00/.test(panel) && /I03R64 · \$25\.00/.test(panel) && /20 s after/.test(panel) && /60 s before/.test(panel) && /More than one sale could fit/.test(panel), 'a "needs review" photo opens the sales by itself, with sale numbers, amounts, exact times (with seconds) and how far apart: ' + panel.replace(/\n/g, ' | ').slice(0, 170));
   ok(await pg.locator('#rvSales [data-rv="match"]').count() === 2, 'each possible sale has its own Match button');
   const pb = await pg.locator('#rvSales').boundingBox(), sb2 = await pg.locator('#rvStage').boundingBox(); ok(pb.height < sb2.height * 0.42, 'the sales sheet takes under half the photo: ' + (100 * pb.height / sb2.height).toFixed(0) + '%');
+  const clash = await pg.evaluate(() => { const t = document.querySelector('#rvToast'), sh = document.querySelector('#rvSales').getBoundingClientRect(); if(!t) return false; const r = t.getBoundingClientRect(); return !(r.right <= sh.left || r.left >= sh.right || r.bottom <= sh.top || r.top >= sh.bottom); });
+  ok(!clash, 'the UNDO bar and the sales sheet never overlap');
   await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-needs.png'});
   const rb = reviews.length; await pg.locator('#rvSales [data-rv="match"]').first().click(); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '2', null, {timeout: 6000}); await photoLoaded();
   ok(reviews.length === rb + 1 && reviews.at(-1).action === 'match' && reviews.at(-1).payment_id === 'pay-a' && reviews.at(-1).event_id === nr.id && events.find(e => e.id === nr.id).label === 'confirmed_cash', 'Match picks that sale (I57L18, the closest) and marks the detection as Cash in one tap, then moves on');

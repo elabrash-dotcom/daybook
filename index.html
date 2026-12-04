@@ -747,9 +747,7 @@ body.rvopen .instcard{display:none!important}
 .rvcard{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;will-change:transform}
 .rvcard img{max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-drag:none}
 .rvcard.snap{transition:transform .18s ease}
-.rvedge{position:absolute;top:0;bottom:0;width:13px;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:900;letter-spacing:.2em;writing-mode:vertical-rl;pointer-events:none;opacity:.62;z-index:2}
-.rvedge.l{left:0;background:#e0473a;transform:rotate(180deg)}.rvedge.r{right:0;background:#2fa66a}
-.rvtint{position:absolute;inset:0;pointer-events:none;opacity:0;display:flex;align-items:center;justify-content:center;font-size:40px;font-weight:900;text-shadow:0 2px 10px #0009;z-index:3}
+.rvnav{position:absolute;top:50%;transform:translateY(-50%);width:30px;height:64px;font-size:34px;line-height:1;color:#fff;opacity:.38;z-index:2;display:flex;align-items:center;justify-content:center}.rvnav.l{left:2px}.rvnav.r{right:2px}
 .rvchip{position:absolute;font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 9px;background:#000a;color:#fff;max-width:calc(100% - 44px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2}
 .rvchip.ok{background:#1f8a52e6}.rvchip.warn{background:#b97a0ae6}.rvchip.you{background:#2a6bffe6}
 .rvmsg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;font-size:14px;font-weight:700;opacity:.85;text-align:center;padding:0 30px}
@@ -759,11 +757,11 @@ body.rvopen .instcard{display:none!important}
 .rvsales .hint{font-size:12px;opacity:.8;margin:2px 0 6px;font-weight:600}
 .rvsales .sale{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #fff2}.rvsales .sale b{font-size:14px}.rvsales .sale small{display:block;opacity:.7;font-size:11.5px;font-weight:600}
 .rvsales .sale button{background:#2fa66a;color:#fff;font-weight:900;border-radius:999px;padding:7px 14px;font-size:13px;flex:none}.rvsales .sale .st{font-size:12px;font-weight:800;opacity:.85;flex:none}
-.rvbar{flex:none;display:flex;align-items:center;justify-content:center;gap:26px;padding:8px 0 calc(10px + env(safe-area-inset-bottom));position:relative}
-.rvbtn{min-width:92px;height:56px;border-radius:28px;font-size:25px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 12px #0007}.rvbtn i{font-style:normal;font-size:22px;font-weight:900;opacity:.95}
+.rvbar{flex:none;display:flex;align-items:center;justify-content:center;gap:22px;padding:6px 0 calc(10px + env(safe-area-inset-bottom));position:relative}
+.rvbtn{min-width:120px;height:54px;border-radius:27px;font-size:24px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 12px #0007}.rvbtn span{font-size:16px;font-weight:900}
 .rvbtn.f{background:#e0473a}.rvbtn.c{background:#2fa66a}
-.rvtoast{position:absolute;right:20px;top:calc(50px + env(safe-area-inset-top));background:#fff;color:#111;border-radius:999px;padding:7px 8px 7px 14px;font-size:13px;font-weight:800;display:flex;gap:12px;align-items:center;box-shadow:0 4px 14px #0007;z-index:5;white-space:nowrap}
-.rvtoast b{color:#2a6bff;padding:2px 8px;font-weight:900}.rvtoast.bad{background:#e0473a;color:#fff;right:auto;left:50%;transform:translateX(-50%);top:auto;bottom:calc(118px + env(safe-area-inset-bottom))}.rvtoast.bad b{color:#fff;text-decoration:underline}
+.rvnote{flex:none;height:32px;display:flex;align-items:center;justify-content:center}.rvhint{font-size:11.5px;font-weight:600;opacity:.5}
+.rvtoast{display:flex;gap:10px;align-items:center;background:#fff;color:#111;border-radius:999px;padding:3px 6px 3px 14px;font-size:13px;font-weight:800;height:26px;white-space:nowrap}.rvtoast b{color:#2a6bff;padding:2px 8px;font-weight:900}.rvtoast.bad{background:#e0473a;color:#fff}.rvtoast.bad b{color:#fff;text-decoration:underline}
 .rvlist{position:absolute;inset:0;overflow:auto;background:#0b0b0c;z-index:6;padding:0 12px calc(16px + env(safe-area-inset-bottom));touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .rvlisthd{position:sticky;top:0;z-index:2;background:#0b0b0c;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 0 10px;font-weight:900;font-size:15px;border-bottom:1px solid #fff3}
 .rvlisthd button{flex:none;min-width:84px;height:44px;border-radius:22px;background:#fff;color:#111;font-weight:900;font-size:15px}
@@ -2876,14 +2874,15 @@ function rvEntry(){
   if(!rvTotal) return rvTotal === 0 ? `<div class="agfine" style="text-align:center">✅ Nothing to review · ${esc(rvScope())}</div>` : '';
   return `<button type="button" class="rvstart" data-rvstart="1">▶ Review ${rvTotal} · ${esc(rvScope())}</button>`;
 }
-const RV_LBL = {confirmed_cash:'Cash 👍 →', false_detection:'← 👎 False'};
+const RV_LBL = {confirmed_cash:'👍 Cash', false_detection:'👎 False'};
 const rvOrderGet = () => { try{ return localStorage.getItem('rvOrder') === 'new' ? 'new' : 'old'; }catch(_){ return 'old'; } };
 const rvEv = () => rv && rv.q[rv.i];
 function rvMount(){
   const d = document.createElement('div'); d.id = 'rv'; d.setAttribute('role', 'dialog'); d.setAttribute('aria-label', 'Review detections');
   d.innerHTML = `<div class="rvtop"><button type="button" data-rv="close" aria-label="Close">✕</button><span class="rvct" id="rvCt"></span><span><button type="button" data-rv="order" aria-label="Change order" id="rvOrd">⇅</button><button type="button" data-rv="recent" aria-label="Recent decisions">☰</button><button type="button" data-rv="back" aria-label="Back one">⟲</button></span></div>
-  <div class="rvstage" id="rvStage"><div class="rvedge l">FALSE</div><div class="rvedge r">CASH</div><div class="rvcard" id="rvCard"></div><div class="rvtint" id="rvTint"></div></div>
-  <div class="rvbar"><button type="button" class="rvbtn f" data-rv="false" aria-label="False detection (swipe left)"><i>←</i>👎</button><button type="button" class="rvbtn c" data-rv="cash" aria-label="Confirmed cash (swipe right)">👍<i>→</i></button></div>`;
+  <div class="rvstage" id="rvStage"><div class="rvcard" id="rvCard"></div><button type="button" class="rvnav l" data-rv="prev" aria-label="Previous photo">‹</button><button type="button" class="rvnav r" data-rv="next" aria-label="Next photo">›</button></div>
+  <div class="rvnote" id="rvNote"><span class="rvhint">swipe ‹ › to browse · decide with the buttons</span></div>
+  <div class="rvbar"><button type="button" class="rvbtn f" data-rv="false" aria-label="False detection">👎<span>False</span></button><button type="button" class="rvbtn c" data-rv="cash" aria-label="Confirmed cash">👍<span>Cash</span></button></div>`;
   document.body.appendChild(d); document.body.style.overflow = 'hidden'; document.body.classList.add('rvopen');
   d.addEventListener('click', rvClick); rvBindDrag(d.querySelector('#rvStage'));
   document.addEventListener('keydown', rvKey);
@@ -2944,14 +2943,15 @@ function rvChips(e){
 async function rvDraw(){
   if(!rv) return; const ct = $('#rvCt'), card = $('#rvCard'); if(!ct || !card) return;
   $('#rvOrd').style.opacity = rv.mode === 'recent' ? .3 : .9;
-  card.style.transform = ''; card.classList.remove('snap'); { const st = $('#rvStage'); if(st && st.rvResetZoom) st.rvResetZoom(); }
+  card.style.transform = ''; card.style.opacity = ''; card.style.transition = ''; card.classList.remove('snap'); { const st = $('#rvStage'); if(st && st.rvResetZoom) st.rvResetZoom(); }
   if(rv.loading){ ct.textContent = ''; ct.dataset.i = ''; card.innerHTML = '<div class="rvmsg">Loading…</div>'; return; }
   if(rv.err){ ct.textContent = ''; card.innerHTML = `<div class="rvmsg">${esc(rv.err)}<button type="button" data-rv="reload">Try again</button></div>`; return; }
   const e = rvEv();
   if(!e){
     ct.textContent = rv.mode === 'recent' ? 'Recent' : '';
     card.innerHTML = rv.mode === 'recent' ? '<div class="rvmsg">End of the recent list<button type="button" data-rv="queue">Back to the queue</button></div>'
-      : `<div class="rvmsg"><div style="font-size:42px">✅</div>All caught up${rv.stack.length ? ' · ' + rv.stack.length + ' decided' : ''}<button type="button" data-rv="reload">Check for new</button><button type="button" data-rv="close">Done</button></div>`;
+      : (rv.q.some(x => !x.label) ? `<div class="rvmsg"><div style="font-size:34px">⏭</div>${rv.q.filter(x => !x.label).length} skipped, still to decide<button type="button" data-rv="first">Go to them</button><button type="button" data-rv="close">Done</button></div>`
+      : `<div class="rvmsg"><div style="font-size:42px">✅</div>All caught up${rv.done.size ? ' · ' + rv.done.size + ' decided' : ''}<button type="button" data-rv="reload">Check for new</button><button type="button" data-rv="close">Done</button></div>`);
     return;
   }
   rv.sales = null; { const sp = $('#rvSales'); if(sp) sp.remove(); }
@@ -3008,14 +3008,16 @@ async function rvMatch(pid){
     await agCall('POST', '/cash/review', {event_id: e.id, action: 'match', payment_id: pid});
     const p = rv.sales && rv.sales.rows && rv.sales.rows.find(x => x.id === pid);
     e.match_status = 'matched'; e.matched_payment_id = pid; if(p) e.matched_payment = {source_ref: p.source_ref, cash_amount: p.cash_amount, total_amount: p.total_amount, paid_at: p.paid_at};
-    rv.sales = null; rvSalesDraw(); rvDecide('confirmed_cash', true);                  // a matched sale means it was real cash
+    rv.sales = null; rvSalesDraw(); rvDecide('confirmed_cash');                  // a matched sale means it was real cash
   }catch(err){ rvToast('Couldn’t match: ' + esc(err && err.message ? err.message : 'error'), true); }
 }
 // ---- deciding ----
+const RV_HINT = '<span class="rvhint">swipe ‹ › to browse · decide with the buttons</span>';
 function rvToast(html, bad, keep){
-  const old = $('#rvToast'); if(old) old.remove(); clearTimeout(rv.toastT); if(!html) return;
-  const t = document.createElement('div'); t.id = 'rvToast'; t.className = 'rvtoast' + (bad ? ' bad' : ''); t.innerHTML = html; $('#rv').appendChild(t);
-  if(!keep) rv.toastT = setTimeout(() => { const x = $('#rvToast'); if(x) x.remove(); }, 6000);
+  const n = $('#rvNote'); if(!n) return; if(rv) clearTimeout(rv.toastT);
+  if(!html){ n.innerHTML = RV_HINT; return; }
+  n.innerHTML = `<div id="rvToast" class="rvtoast${bad ? ' bad' : ''}">${html}</div>`;
+  if(!keep && rv) rv.toastT = setTimeout(() => { const x = $('#rvNote'); if(x) x.innerHTML = RV_HINT; }, 6000);
 }
 function rvSave(e, label, prev){
   return sb.from('cash_events').update(label === null ? {label: null, label_note: null} : {label}).eq('id', e.id).select('id').then(({data, error}) => {
@@ -3027,30 +3029,40 @@ function rvSave(e, label, prev){
 async function rvRetrySave(){
   if(!rv) return; for(const id of [...rv.fails]){ const e = rv.q.find(x => x.id === id), want = rv.failTo && rv.failTo[id]; if(e && want !== undefined){ e.label = want; await rvSave(e, want, null); } }
 }
-function rvDecide(label, fly){
+function rvAfter(from){
+  const n = rv.q.length; if(rv.mode !== 'queue') return from + 1;
+  for(let k = 1; k < n; k++){ const idx = (from + k) % n; if(!rv.q[idx].label) return idx; }     // the next undecided one; skipped ones come round again
+  return n;
+}
+function rvDecide(label){
   if(!rv || rv.loading) return; const e = rvEv(); if(!e) return;
   const prev = e.label || null; e.label = label; rv.done.add(e.id); rv.stack.push({id: e.id, i: rv.i, prev, label});
   rvSave(e, label, prev); rvTotal = Math.max(0, (rvTotal || 0) - (prev ? 0 : 1));
-  const card = $('#rvCard'), go = () => {
-    if(!rv) return;
-    if(rv.i >= rv.front) rv.front = rv.i + 1;
-    rv.i = rv.mode === 'queue' ? Math.max(rv.i + 1, rv.front) : rv.i + 1;
-    rvDraw(); rvToast(`${label === 'confirmed_cash' ? '👍 Cash' : '👎 False'}<b data-rv="undo">UNDO</b>`);
-  };
-  if(fly && card){ card.classList.add('snap'); card.style.transform = `translateX(${label === 'confirmed_cash' ? '' : '-'}120%) rotate(${label === 'confirmed_cash' ? '' : '-'}12deg)`; setTimeout(go, 140); } else go();
+  const card = $('#rvCard'), go = () => { if(!rv) return; rv.i = rvAfter(rv.i); rvDraw(); rvToast(`${label === 'confirmed_cash' ? '👍 Cash' : '👎 False'}<b data-rv="undo">UNDO</b>`); };
+  if(card){ card.style.transition = 'opacity .12s'; card.style.opacity = '0'; setTimeout(go, 110); } else go();
+}
+// swipe or arrows: look at the next / previous photo. Nothing is decided.
+function rvCanNav(dir){ if(!rv || rv.loading) return false; const n = rv.q.length; if(!n) return false; return dir < 0 ? rv.i > 0 : rv.i < n; }
+function rvNav(dir){
+  if(!rvCanNav(dir)) return false; const n = rv.q.length;
+  if(dir < 0) rv.i--;
+  else if(rv.i < n - 1) rv.i++;
+  else if(rv.mode === 'queue'){ const u = rv.q.findIndex(x => !x.label); if(u < 0) rv.i = n; else if(u !== rv.i) rv.i = u; else return false; }      // past the last: round to one you skipped
+  else rv.i = n;
+  rvToast(''); rvDraw(); return true;
 }
 function rvUndo(){
   if(!rv) return; const s = rv.stack.pop(); if(!s) return; const e = rv.q[s.i]; if(!e || e.id !== s.id) return;
-  e.label = s.prev; if(!s.prev) rv.done.delete(e.id); rv.i = s.i; if(!s.prev) rv.front = Math.min(rv.front, s.i); rvSave(e, s.prev, s.label); rvTotal = (rvTotal || 0) + (s.prev ? 0 : 1); rvToast(''); rvDraw();
+  e.label = s.prev; if(!s.prev) rv.done.delete(e.id); rv.i = s.i; rvSave(e, s.prev, s.label); rvTotal = (rvTotal || 0) + (s.prev ? 0 : 1); rvToast(''); rvDraw();
 }
-function rvBack(){ if(!rv || rv.i <= 0) return; rv.i--; rvToast(''); rvDraw(); }
+function rvBack(){ rvNav(-1); }
 async function rvRecent(){
   if(!rv) return; rv.mode = 'recent'; rv.saved = rv.saved || {q: rv.q, i: rv.i, front: rv.front, stack: rv.stack};
   const {data, error} = await sb.from('cash_events').select(CASH_COLS).not('store_key', 'ilike', '%fairfield%').not('label', 'is', null).order('labelled_at', {ascending: false}).limit(40);
   if(error){ toast('Couldn’t load recent decisions'); rv.mode = 'queue'; return; }
   rv.q = data || []; rv.i = 0; rv.stack = []; rvToast('');
   const L = document.createElement('div'); L.className = 'rvlist'; L.id = 'rvList';
-  L.innerHTML = `<div class="rvlisthd"><span>Recent decisions<br><span style="font-weight:600;font-size:12px;opacity:.7">tap one to look and change it</span></span><button type="button" data-rv="queue">✕ Close</button></div>` + (rv.q.length ? rv.q.map((e, k) => { const ms = Date.parse(e.detected_at), f = e.label === 'false_detection'; return `<button type="button" class="row ${f ? 'f' : 'c'}" data-rvopen="${k}"><span class="when">${esc(ms ? timeOf(ms) : '')}<small>${esc(ms ? dayLabel(sydYmd(ms)) : '')}${e.match_status === 'matched' ? ' · ✅ sale' : ''}</small></span><span class="tag ${f ? 'f' : 'c'}">${f ? '← 👎 FALSE' : 'CASH 👍 →'}</span></button>`; }).join('') : '<div class="rvmsg" style="position:static;padding:40px 0">No decisions yet</div>');
+  L.innerHTML = `<div class="rvlisthd"><span>Recent decisions<br><span style="font-weight:600;font-size:12px;opacity:.7">tap one to look and change it</span></span><button type="button" data-rv="queue">✕ Close</button></div>` + (rv.q.length ? rv.q.map((e, k) => { const ms = Date.parse(e.detected_at), f = e.label === 'false_detection'; return `<button type="button" class="row ${f ? 'f' : 'c'}" data-rvopen="${k}"><span class="when">${esc(ms ? timeOf(ms) : '')}<small>${esc(ms ? dayLabel(sydYmd(ms)) : '')}${e.match_status === 'matched' ? ' · ✅ sale' : ''}</small></span><span class="tag ${f ? 'f' : 'c'}">${f ? '👎 FALSE' : '👍 CASH'}</span></button>`; }).join('') : '<div class="rvmsg" style="position:static;padding:40px 0">No decisions yet</div>');
   $('#rv').appendChild(L);
 }
 function rvBackToQueue(){
@@ -3061,9 +3073,11 @@ function rvBackToQueue(){
 function rvClick(ev){
   const o = ev.target.closest('[data-rvopen]'); if(o && rv){ const L = $('#rvList'); if(L) L.remove(); rv.i = +o.dataset.rvopen; rvDraw(); return; }
   const t = ev.target.closest('[data-rv]'); if(!t || !rv) return; const a = t.dataset.rv;
-  if(a === 'close') rvClose(); else if(a === 'false') rvDecide('false_detection', true); else if(a === 'cash') rvDecide('confirmed_cash', true);
+  if(a === 'close') rvClose(); else if(a === 'false') rvDecide('false_detection'); else if(a === 'cash') rvDecide('confirmed_cash');
   else if(a === 'undo') rvUndo(); else if(a === 'back') rvBack(); else if(a === 'retrysave') rvRetrySave();
   else if(a === 'recent') rvRecent(); else if(a === 'queue') rvBackToQueue();
+  else if(a === 'prev') rvNav(-1); else if(a === 'next') rvNav(1);
+  else if(a === 'first'){ const u = rv.q.findIndex(x => !x.label); if(u >= 0){ rv.i = u; rvDraw(); } }
   else if(a === 'sales'){ if(rv.sales && rv.sales.id === (rvEv() || {}).id){ rv.sales = null; rvSalesDraw(); } else rvSalesOpen(rvEv()); }
   else if(a === 'salesx'){ rv.sales = null; rvSalesDraw(); }
   else if(a === 'match') rvMatch(t.dataset.pid);
@@ -3072,11 +3086,16 @@ function rvClick(ev){
   else if(a === 'reload'){ rv.mode = 'queue'; rvLoadQueue().then(rvDraw); rvDraw(); }
   else if(a === 'order' && rv.mode === 'queue'){ const cur = rvEv(); rv.order = rv.order === 'old' ? 'new' : 'old'; try{ localStorage.setItem('rvOrder', rv.order); }catch(_){} rvToast((rv.order === 'old' ? 'Oldest first' : 'Newest first') + ' · same photo'); rvLoadQueue(cur && !cur.label ? cur.id : null).then(rvDraw); rvDraw(); }
 }
-function rvKey(e){ if(!rv) return; if(e.key === 'ArrowLeft') rvDecide('false_detection', true); else if(e.key === 'ArrowRight') rvDecide('confirmed_cash', true); else if(e.key === 'Backspace' || e.key === 'ArrowUp') rvBack(); else if(e.key === 'Escape') rvClose(); }
-// ---- swipe: nothing happens until you pull past a third of the screen. Pinch to zoom (two fingers); double-tap to zoom or reset. ----
+function rvKey(e){
+  if(!rv) return; const k = e.key;
+  if(k === 'ArrowRight') rvNav(1); else if(k === 'ArrowLeft' || k === 'Backspace') rvNav(-1);
+  else if(k === 'f' || k === 'F') rvDecide('false_detection'); else if(k === 'c' || k === 'C') rvDecide('confirmed_cash');
+  else if(k === 'Escape') rvClose();
+}
+// ---- swipe left = next photo, right = previous (never a decision). Pinch to zoom (two fingers); double-tap to zoom or reset. ----
 function rvBindDrag(stage){
   let d = null, tap = 0; const ptr = new Map(), z = {s: 1, x: 0, y: 0}; let pinch = null;
-  const card = () => $('#rvCard'), tint = () => $('#rvTint'), im = () => $('#rvCard img');
+  const card = () => $('#rvCard'), im = () => $('#rvCard img');
   const clampZ = () => { const w = stage.clientWidth, h = stage.clientHeight, mx = (z.s - 1) * w / 2, my = (z.s - 1) * h / 2; z.x = Math.max(-mx, Math.min(mx, z.x)); z.y = Math.max(-my, Math.min(my, z.y)); };
   const applyZ = (snap) => { const i = im(); if(!i) return; i.style.transition = snap ? 'transform .18s ease' : ''; i.style.transform = z.s > 1 ? `translate(${z.x}px,${z.y}px) scale(${z.s})` : ''; };
   const resetZ = (snap) => { z.s = 1; z.x = 0; z.y = 0; applyZ(snap); };
@@ -3085,7 +3104,7 @@ function rvBindDrag(stage){
   stage.addEventListener('pointerdown', e => {
     if(e.target.closest('[data-rv]') || !rv || rv.loading || !rvEv()) return;
     ptr.set(e.pointerId, {x: e.clientX, y: e.clientY}); try{ stage.setPointerCapture(e.pointerId); }catch(_){}
-    if(ptr.size === 2){ const m = mid(); pinch = {dist: m.dist, s: z.s, mx: m.x, my: m.y, zx: z.x, zy: z.y}; d = null; const t = tint(); t.style.opacity = 0; t.textContent = ''; const c = card(); c.classList.add('snap'); c.style.transform = ''; return; }
+    if(ptr.size === 2){ const m = mid(); pinch = {dist: m.dist, s: z.s, mx: m.x, my: m.y, zx: z.x, zy: z.y}; d = null; const c = card(); c.classList.add('snap'); c.style.transform = ''; return; }
     d = {x: e.clientX, y: e.clientY, t: Date.now(), moved: false, px: e.clientX, py: e.clientY};
   });
   stage.addEventListener('pointermove', e => {
@@ -3094,22 +3113,22 @@ function rvBindDrag(stage){
     if(!d) return;
     if(z.s > 1.02){ const dx = e.clientX - d.px, dy = e.clientY - d.py; d.px = e.clientX; d.py = e.clientY; if(Math.abs(e.clientX - d.x) > 6 || Math.abs(e.clientY - d.y) > 6) d.moved = true; z.x += dx; z.y += dy; clampZ(); applyZ(false); return; }   // zoomed in: one finger moves the photo
     const dx = e.clientX - d.x; if(Math.abs(dx) > 8) d.moved = true; if(!d.moved) return;
-    const w = stage.clientWidth, r = Math.min(Math.abs(dx) / (w * .33), 1), c = card(), t = tint();
-    c.classList.remove('snap'); c.style.transform = `translateX(${dx}px) rotate(${dx / 28}deg)`;
-    t.style.opacity = String(Math.min(r, 1) * .62); t.style.background = dx > 0 ? '#2fa66a' : '#e0473a'; t.textContent = r > .15 ? (dx > 0 ? '👍 CASH' : '👎 FALSE') : '';
+    const c = card(); c.classList.remove('snap'); c.style.transform = `translateX(${dx}px)`;
   });
   const end = e => {
     if(!ptr.has(e.pointerId)) return; ptr.delete(e.pointerId);
     if(pinch){ if(ptr.size < 2){ pinch = null; if(z.s < 1.06) resetZ(true); } d = null; return; }       // finishing a pinch never decides anything
     if(!d) return; const dx = e.clientX - d.x, w = stage.clientWidth, dt = Math.max(Date.now() - d.t, 1), v = Math.abs(dx) / dt, was = d; d = null;
-    const t = tint(); t.style.opacity = 0; t.textContent = '';
     if(!was.moved){                                                                                    // a tap: two quick taps zoom in or back out
       if(!rv || e.target.closest('[data-rv]') || Date.now() - was.t > 400) return;
       const now = Date.now(); if(now - tap < 320){ tap = 0; if(z.s > 1.05) resetZ(true); else { z.s = 2.5; z.x = 0; z.y = 0; applyZ(true); } } else tap = now; return;
     }
-    if(z.s > 1.02) return;                                                                             // panning a zoomed photo is not a decision
-    if(Math.abs(dx) > w * .33 || (v > .7 && Math.abs(dx) > 70)) rvDecide(dx > 0 ? 'confirmed_cash' : 'false_detection', true);
-    else { const c = card(); c.classList.add('snap'); c.style.transform = ''; }
+    if(z.s > 1.02) return;                                                                             // panning a zoomed photo goes nowhere
+    const dir = dx < 0 ? 1 : -1, c = card(), back = () => { c.classList.add('snap'); c.style.transform = ''; };     // swipe left = next, swipe right = previous
+    if(Math.abs(dx) > w * .18 || (v > .6 && Math.abs(dx) > 50)){
+      if(!rvCanNav(dir)) return back();
+      c.classList.add('snap'); c.style.transform = `translateX(${dir > 0 ? '-' : ''}110%)`; setTimeout(() => { if(!rvNav(dir)) back(); }, 120);
+    } else back();
   };
   stage.addEventListener('pointerup', end); stage.addEventListener('pointercancel', end);
 }
