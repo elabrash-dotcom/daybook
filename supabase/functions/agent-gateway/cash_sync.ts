@@ -44,12 +44,12 @@ export async function syncStatus(sb: SupabaseClient, row: AgentRow, heal: (sessi
     try { await heal(job.session_id); await settle(); } catch (_) { /* a missed webhook is retried on the next poll */ }
     ({ data: job } = await sb.from("cash_sync_jobs").select("id,status,session_id,created_at,finished_at,error").eq("id", job.id).maybeSingle());
   }
-  let imported = 0, accepted = 0;
+  let imported = 0, accepted = 0, drawer = 0;
   if (job) {
-    const { data: logs } = await sb.from("cash_sync_log").select("new_count,accepted").eq("job_id", job.id);
-    for (const l of logs ?? []) { imported += l.new_count; accepted += l.accepted; }
+    const { data: logs } = await sb.from("cash_sync_log").select("new_count,accepted,drawer_count").eq("job_id", job.id);
+    for (const l of logs ?? []) { imported += l.new_count; accepted += l.accepted; drawer += l.drawer_count ?? 0; }
   }
-  const { data: last } = await sb.from("cash_sync_log").select("received_at,new_count,accepted").eq("owner_id", ownerId).order("received_at", { ascending: false }).limit(1).maybeSingle();
+  const { data: last } = await sb.from("cash_sync_log").select("received_at,new_count,accepted,drawer_count").eq("owner_id", ownerId).order("received_at", { ascending: false }).limit(1).maybeSingle();
   const since = new Date(Date.now() - 36 * 3600e3).toISOString();
   const { data: runs } = await sb.from("agent_runs").select("schedule_label,status,started_at,finished_at,error")
     .eq("owner_id", ownerId).in("schedule_label", [SYNC_LABEL.early, SYNC_LABEL.evening]).gte("started_at", since).order("started_at", { ascending: false }).limit(6);
@@ -58,8 +58,8 @@ export async function syncStatus(sb: SupabaseClient, row: AgentRow, heal: (sessi
     ok: true,
     ready: !!row.config?.deployments?.[MANUAL_SYNC_LABEL] && !!row.config?.sw_cred_id,
     active: active ? { job_id: job!.id, status: job!.status, started_at: job!.created_at } : null,
-    last_job: job ? { job_id: job.id, status: job.status, started_at: job.created_at, finished_at: job.finished_at, error: job.error, imported, accepted } : null,
-    last_ok: last ? { at: last.received_at, new_count: last.new_count, accepted: last.accepted } : null,
+    last_job: job ? { job_id: job.id, status: job.status, started_at: job.created_at, finished_at: job.finished_at, error: job.error, imported, accepted, drawer } : null,
+    last_ok: last ? { at: last.received_at, new_count: last.new_count, accepted: last.accepted, drawer: last.drawer_count ?? 0 } : null,
     scheduled: runs ?? [],
     server_time: new Date().toISOString(),
   };
