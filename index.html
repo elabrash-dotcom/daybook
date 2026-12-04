@@ -742,7 +742,7 @@ body.rvopen .instcard{display:none!important}
 #rv{position:fixed;inset:0;z-index:9500;background:#0b0b0c;color:#fff;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;touch-action:none;overscroll-behavior:none}
 .rvtop{flex:none;height:calc(42px + env(safe-area-inset-top));padding:env(safe-area-inset-top) 6px 0;display:flex;align-items:center;justify-content:space-between;font-weight:800;font-size:14px}
 .rvtop button{min-width:40px;height:36px;font-size:18px;color:#fff;opacity:.9;border-radius:10px}
-.rvtop .rvct{opacity:.85;font-size:13px;letter-spacing:.02em}
+.rvtop .rvct{opacity:.9;font-size:13px;letter-spacing:.01em;text-align:center;line-height:1.2}.rvtop .rvct small{display:block;font-size:10.5px;font-weight:600;opacity:.65}
 .rvstage{flex:1;position:relative;overflow:hidden;min-height:0}
 .rvcard{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;will-change:transform}
 .rvcard img{max-width:100%;max-height:100%;object-fit:contain;display:block;pointer-events:none;-webkit-user-drag:none}
@@ -754,11 +754,16 @@ body.rvopen .instcard{display:none!important}
 .rvchip.ok{background:#1f8a52e6}.rvchip.warn{background:#b97a0ae6}.rvchip.you{background:#2a6bffe6}
 .rvmsg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;font-size:14px;font-weight:700;opacity:.85;text-align:center;padding:0 30px}
 .rvmsg button{background:#fff2;border-radius:999px;padding:8px 16px;font-weight:800;color:#fff}
+.rvsales{position:absolute;left:12px;right:12px;bottom:38px;max-height:38%;overflow:auto;background:#17181cf2;border:1px solid #fff3;border-radius:16px;padding:8px 10px;z-index:4;font-size:13px;touch-action:pan-y}
+.rvsales h6{margin:0 0 4px!important;padding:0;display:flex;justify-content:space-between;align-items:center;font-size:12px;font-weight:800;opacity:.85;margin-bottom:4px}.rvsales h6 button{font-size:15px;padding:0 4px;color:#fff}
+.rvsales .hint{font-size:12px;opacity:.8;margin:2px 0 6px;font-weight:600}
+.rvsales .sale{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid #fff2}.rvsales .sale b{font-size:14px}.rvsales .sale small{display:block;opacity:.7;font-size:11.5px;font-weight:600}
+.rvsales .sale button{background:#2fa66a;color:#fff;font-weight:900;border-radius:999px;padding:7px 14px;font-size:13px;flex:none}.rvsales .sale .st{font-size:12px;font-weight:800;opacity:.85;flex:none}
 .rvbar{flex:none;display:flex;align-items:center;justify-content:center;gap:26px;padding:8px 0 calc(10px + env(safe-area-inset-bottom));position:relative}
 .rvbtn{min-width:92px;height:56px;border-radius:28px;font-size:25px;display:flex;align-items:center;justify-content:center;gap:8px;box-shadow:0 4px 12px #0007}.rvbtn i{font-style:normal;font-size:22px;font-weight:900;opacity:.95}
 .rvbtn.f{background:#e0473a}.rvbtn.c{background:#2fa66a}
-.rvtoast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(118px + env(safe-area-inset-bottom));background:#fff;color:#111;border-radius:999px;padding:7px 8px 7px 14px;font-size:13px;font-weight:800;display:flex;gap:12px;align-items:center;box-shadow:0 4px 14px #0007;z-index:5;white-space:nowrap}
-.rvtoast b{color:#2a6bff;padding:2px 8px;font-weight:900}.rvtoast.bad{background:#e0473a;color:#fff}.rvtoast.bad b{color:#fff;text-decoration:underline}
+.rvtoast{position:absolute;right:20px;top:calc(50px + env(safe-area-inset-top));background:#fff;color:#111;border-radius:999px;padding:7px 8px 7px 14px;font-size:13px;font-weight:800;display:flex;gap:12px;align-items:center;box-shadow:0 4px 14px #0007;z-index:5;white-space:nowrap}
+.rvtoast b{color:#2a6bff;padding:2px 8px;font-weight:900}.rvtoast.bad{background:#e0473a;color:#fff;right:auto;left:50%;transform:translateX(-50%);top:auto;bottom:calc(118px + env(safe-area-inset-bottom))}.rvtoast.bad b{color:#fff;text-decoration:underline}
 .rvlist{position:absolute;inset:0;overflow:auto;background:#0b0b0c;z-index:6;padding:0 12px calc(16px + env(safe-area-inset-bottom));touch-action:pan-y;-webkit-overflow-scrolling:touch}
 .rvlisthd{position:sticky;top:0;z-index:2;background:#0b0b0c;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 0 10px;font-weight:900;font-size:15px;border-bottom:1px solid #fff3}
 .rvlisthd button{flex:none;min-width:84px;height:44px;border-radius:22px;background:#fff;color:#111;font-weight:900;font-size:15px}
@@ -2890,10 +2895,10 @@ function rvClose(silent){
   if(!silent){ cashLimit = CASH_PAGE; cashLoad(); cashStart(); rvCountLoad(); }
 }
 async function rvOpen(){
-  rv = {q:[], i:0, front:0, order:rvOrderGet(), img:{}, pre:{}, stack:[], fails:[], mode:'queue', saved:null, side:'annotated', toastT:null, loading:true, err:''};
+  rv = {q:[], i:0, front:0, done:new Set(), sales:null, order:rvOrderGet(), img:{}, pre:{}, stack:[], fails:[], mode:'queue', saved:null, side:'annotated', toastT:null, loading:true, err:''};
   rvMount(); rvDraw(); await rvLoadQueue(); rvDraw();
 }
-async function rvLoadQueue(){
+async function rvLoadQueue(keepId){
   if(!rv) return; rv.loading = true; rv.err = '';
   const rows = [];
   try{
@@ -2902,7 +2907,10 @@ async function rvLoadQueue(){
       if(error) throw error; rows.push(...(data || [])); if(!data || data.length < 500) break;
     }
   }catch(e){ if(rv) rv.err = 'Couldn’t load: ' + (e && e.message ? e.message : e); }
-  if(!rv) return; rv.q = rows; rv.i = 0; rv.front = 0; rv.stack = []; rv.loading = false; rvTotal = rows.length;
+  if(!rv) return;
+  const k = keepId ? rows.findIndex(x => x.id === keepId) : -1;
+  if(k > 0) rows.push(...rows.splice(0, k));                       // switching order: stay on this photo, then continue the new way round and wrap to the rest
+  rv.q = rows; rv.i = 0; rv.front = 0; rv.stack = []; rv.sales = null; rv.loading = false; rvTotal = rows.length;
 }
 // ---- photos: links for the next few are fetched together, the next three are downloaded in the background ----
 const rvFresh = id => { const c = rv.img[id]; return c && Date.now() - c.at < 8 * 60e3; };
@@ -2930,13 +2938,14 @@ function rvChips(e){
   else st = '⚠ No sale found';
   const you = e.label ? `<span class="rvchip you" style="right:22px;top:8px">You: ${RV_LBL[e.label] || e.label}</span>` : '';
   const side = `<button type="button" data-rv="side" class="rvchip" style="right:22px;bottom:8px;pointer-events:auto" aria-label="Switch photo">${rv.side === 'raw' ? 'Raw' : 'Boxes'}</button>`;
-  return `<span class="rvchip" style="left:22px;top:8px">${esc(t)}${conf}</span>${you}<span class="rvchip ${cls}" style="left:22px;bottom:8px">${esc(st)}</span>${side}`;
+  const hint = e.match_status === 'needs_review' ? ' · tap' : ' ⓘ';
+  return `<span class="rvchip" style="left:22px;top:8px">${esc(t)}${conf}</span>${you}<button type="button" data-rv="sales" class="rvchip ${cls}" style="left:22px;bottom:8px;pointer-events:auto">${esc(st)}${hint}</button>${side}`;
 }
 async function rvDraw(){
   if(!rv) return; const ct = $('#rvCt'), card = $('#rvCard'); if(!ct || !card) return;
   $('#rvOrd').style.opacity = rv.mode === 'recent' ? .3 : .9;
   card.style.transform = ''; card.classList.remove('snap'); { const st = $('#rvStage'); if(st && st.rvResetZoom) st.rvResetZoom(); }
-  if(rv.loading){ ct.textContent = ''; card.innerHTML = '<div class="rvmsg">Loading…</div>'; return; }
+  if(rv.loading){ ct.textContent = ''; ct.dataset.i = ''; card.innerHTML = '<div class="rvmsg">Loading…</div>'; return; }
   if(rv.err){ ct.textContent = ''; card.innerHTML = `<div class="rvmsg">${esc(rv.err)}<button type="button" data-rv="reload">Try again</button></div>`; return; }
   const e = rvEv();
   if(!e){
@@ -2945,9 +2954,13 @@ async function rvDraw(){
       : `<div class="rvmsg"><div style="font-size:42px">✅</div>All caught up${rv.stack.length ? ' · ' + rv.stack.length + ' decided' : ''}<button type="button" data-rv="reload">Check for new</button><button type="button" data-rv="close">Done</button></div>`;
     return;
   }
-  ct.textContent = rv.mode === 'recent' ? 'Recent ' + (rv.i + 1) + ' / ' + rv.q.length : (rv.i + 1) + ' / ' + rv.q.length + ' · ' + rvScope();
+  rv.sales = null; { const sp = $('#rvSales'); if(sp) sp.remove(); }
+  ct.dataset.i = String(rv.i + 1);
+  if(rv.mode === 'recent') ct.textContent = 'Recent ' + (rv.i + 1) + ' / ' + rv.q.length;
+  else ct.innerHTML = `${rv.q.filter(x => !x.label).length} left · ${rv.done.size} done<small>${esc(rvScope())} · ${rv.order === 'old' ? 'oldest first' : 'newest first'}</small>`;
   const my = e.id;
   card.innerHTML = '<div class="rvmsg" id="rvWait">Loading photo…</div>' + rvChips(e);
+  if(e.match_status === 'needs_review') rvSalesOpen(e);
   if(!e.snapshot_annotated_path && !e.snapshot_raw_path){ $('#rvWait').innerHTML = 'No photo was uploaded for this one'; return; }
   if(!rvFresh(e.id)) await rvLinks(rv.i);
   if(!rv || rvEv() !== e) return;
@@ -2958,6 +2971,45 @@ async function rvDraw(){
   img.onload = () => { if(rv && rvEv() && rvEv().id === my){ const w = $('#rvWait'); if(w) w.replaceWith(img); rvPreload(); rvLinks(rv.i + 1).then(rvPreload); } };
   img.onerror = () => { if(rv && rvEv() && rvEv().id === my){ const w = $('#rvWait'); if(w) w.innerHTML = `Couldn’t load the photo<button type="button" data-rv="retry">Try again</button>`; } };
   img.src = url;
+}
+// ---- sales near this detection: what it matched, or which sale it could be (needs review) ----
+const rvSecs = ms => new Date(ms).toLocaleTimeString('en-AU', {hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone: SYD});
+async function rvSalesOpen(e){
+  if(!rv || !e) return; const et = Date.parse(e.detected_at), lo = new Date(et - 600e3).toISOString(), hi = new Date(et + 600e3).toISOString();
+  rv.sales = {id: e.id, rows: null};
+  rvSalesDraw();
+  try{
+    const {data, error} = await sb.from('cash_pos_payments').select('id,source_ref,paid_at,cash_amount,total_amount,matched_event_id,reconciliation_status').eq('store_key', e.store_key).gte('paid_at', lo).lte('paid_at', hi).order('paid_at');
+    if(error) throw error; if(!rv || !rv.sales || rv.sales.id !== e.id) return;
+    rv.sales.rows = (data || []).map(p => ({...p, gap: (Date.parse(p.paid_at) - et) / 1000})).sort((a, b) => { const k = p => (!p.matched_event_id && Math.abs(p.gap) <= 120) ? 0 : p.matched_event_id === e.id ? 1 : 2; return k(a) - k(b) || Math.abs(a.gap) - Math.abs(b.gap); }).slice(0, 4);
+  }catch(err){ if(rv && rv.sales) rv.sales.err = true; }
+  rvSalesDraw();
+}
+function rvSalesDraw(){
+  const old = $('#rvSales'); if(old) old.remove(); if(!rv || !rv.sales) return; const e = rvEv(); if(!e || e.id !== rv.sales.id) return;
+  const et = Date.parse(e.detected_at), S = rv.sales; let body;
+  if(S.err) body = '<div class="hint">Couldn’t load the sales. Try again in a moment.</div>';
+  else if(!S.rows) body = '<div class="hint">Loading…</div>';
+  else if(!S.rows.length) body = '<div class="hint">No cash sale within 10 minutes of this detection.</div>';
+  else body = S.rows.map(p => {
+    const near = Math.abs(p.gap) <= 120, mine = p.matched_event_id === e.id, other = p.matched_event_id && !mine;
+    const gap = Math.abs(p.gap) < 1 ? 'same moment' : (p.gap > 0 ? Math.round(p.gap) + ' s after' : Math.round(-p.gap) + ' s before');
+    const act = mine ? '<span class="st">✅ matched</span>' : other ? '<span class="st">used by another</span>' : near ? `<button type="button" data-rv="match" data-pid="${esc(p.id)}">Match</button>` : '<span class="st">too far apart</span>';
+    return `<div class="sale"><span><b>${esc(p.source_ref)} · $${Number(p.total_amount ?? p.cash_amount).toFixed(2)}</b><small>${esc(rvSecs(Date.parse(p.paid_at)))} · ${gap}</small></span>${act}</div>`;
+  }).join('');
+  const hint = e.match_status === 'needs_review' ? '<div class="hint">More than one sale could fit. Tap Match on the right one, or just decide with 👍 / 👎.</div>' : '';
+  const el = document.createElement('div'); el.id = 'rvSales'; el.className = 'rvsales'; el.dataset.rv = 'panel';
+  el.innerHTML = `<h6><span>Detection at ${esc(rvSecs(et))} · sales nearby</span><button type="button" data-rv="salesx" aria-label="Close">✕</button></h6>${hint}${body}`;
+  const st = $('#rvStage'); if(st) st.appendChild(el);
+}
+async function rvMatch(pid){
+  const e = rvEv(); if(!e || !pid) return;
+  try{
+    await agCall('POST', '/cash/review', {event_id: e.id, action: 'match', payment_id: pid});
+    const p = rv.sales && rv.sales.rows && rv.sales.rows.find(x => x.id === pid);
+    e.match_status = 'matched'; e.matched_payment_id = pid; if(p) e.matched_payment = {source_ref: p.source_ref, cash_amount: p.cash_amount, total_amount: p.total_amount, paid_at: p.paid_at};
+    rv.sales = null; rvSalesDraw(); rvDecide('confirmed_cash', true);                  // a matched sale means it was real cash
+  }catch(err){ rvToast('Couldn’t match: ' + esc(err && err.message ? err.message : 'error'), true); }
 }
 // ---- deciding ----
 function rvToast(html, bad, keep){
@@ -2977,7 +3029,7 @@ async function rvRetrySave(){
 }
 function rvDecide(label, fly){
   if(!rv || rv.loading) return; const e = rvEv(); if(!e) return;
-  const prev = e.label || null; e.label = label; rv.stack.push({id: e.id, i: rv.i, prev, label});
+  const prev = e.label || null; e.label = label; rv.done.add(e.id); rv.stack.push({id: e.id, i: rv.i, prev, label});
   rvSave(e, label, prev); rvTotal = Math.max(0, (rvTotal || 0) - (prev ? 0 : 1));
   const card = $('#rvCard'), go = () => {
     if(!rv) return;
@@ -2989,7 +3041,7 @@ function rvDecide(label, fly){
 }
 function rvUndo(){
   if(!rv) return; const s = rv.stack.pop(); if(!s) return; const e = rv.q[s.i]; if(!e || e.id !== s.id) return;
-  e.label = s.prev; rv.i = s.i; if(!s.prev) rv.front = Math.min(rv.front, s.i); rvSave(e, s.prev, s.label); rvTotal = (rvTotal || 0) + (s.prev ? 0 : 1); rvToast(''); rvDraw();
+  e.label = s.prev; if(!s.prev) rv.done.delete(e.id); rv.i = s.i; if(!s.prev) rv.front = Math.min(rv.front, s.i); rvSave(e, s.prev, s.label); rvTotal = (rvTotal || 0) + (s.prev ? 0 : 1); rvToast(''); rvDraw();
 }
 function rvBack(){ if(!rv || rv.i <= 0) return; rv.i--; rvToast(''); rvDraw(); }
 async function rvRecent(){
@@ -3012,10 +3064,13 @@ function rvClick(ev){
   if(a === 'close') rvClose(); else if(a === 'false') rvDecide('false_detection', true); else if(a === 'cash') rvDecide('confirmed_cash', true);
   else if(a === 'undo') rvUndo(); else if(a === 'back') rvBack(); else if(a === 'retrysave') rvRetrySave();
   else if(a === 'recent') rvRecent(); else if(a === 'queue') rvBackToQueue();
+  else if(a === 'sales'){ if(rv.sales && rv.sales.id === (rvEv() || {}).id){ rv.sales = null; rvSalesDraw(); } else rvSalesOpen(rvEv()); }
+  else if(a === 'salesx'){ rv.sales = null; rvSalesDraw(); }
+  else if(a === 'match') rvMatch(t.dataset.pid);
   else if(a === 'side'){ rv.side = rv.side === 'raw' ? 'annotated' : 'raw'; rvDraw(); }
   else if(a === 'retry'){ const e = rvEv(); if(e){ delete rv.img[e.id]; rvLinks(rv.i, true).then(rvDraw); } }
   else if(a === 'reload'){ rv.mode = 'queue'; rvLoadQueue().then(rvDraw); rvDraw(); }
-  else if(a === 'order' && rv.mode === 'queue'){ rv.order = rv.order === 'old' ? 'new' : 'old'; try{ localStorage.setItem('rvOrder', rv.order); }catch(_){} rvToast(rv.order === 'old' ? 'Oldest first' : 'Newest first'); rvLoadQueue().then(rvDraw); rvDraw(); }
+  else if(a === 'order' && rv.mode === 'queue'){ const cur = rvEv(); rv.order = rv.order === 'old' ? 'new' : 'old'; try{ localStorage.setItem('rvOrder', rv.order); }catch(_){} rvToast((rv.order === 'old' ? 'Oldest first' : 'Newest first') + ' · same photo'); rvLoadQueue(cur && !cur.label ? cur.id : null).then(rvDraw); rvDraw(); }
 }
 function rvKey(e){ if(!rv) return; if(e.key === 'ArrowLeft') rvDecide('false_detection', true); else if(e.key === 'ArrowRight') rvDecide('confirmed_cash', true); else if(e.key === 'Backspace' || e.key === 'ArrowUp') rvBack(); else if(e.key === 'Escape') rvClose(); }
 // ---- swipe: nothing happens until you pull past a third of the screen. Pinch to zoom (two fingers); double-tap to zoom or reset. ----
