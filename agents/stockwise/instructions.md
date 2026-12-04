@@ -42,14 +42,19 @@ When a prompt begins `[CASH_SYNC]`, it is a machine-data job, not a business rep
 7. In the ticket's `due_payments`, take the entry whose `paid_at` is within 5 minutes of the drawer opening time and whose `cash_amount` is greater than 0 and `bank_amount` is 0. A ticket can have several payments (deposit, balance): each one is its own payment, never the ticket total. Skip a payment that mixes cash and card. If no entry matches, skip the row and say so in your status line.
 8. Each kept ticket payment becomes one payment with `source` = `ticket`, `source_uuid` = the ticket row UUID, `invoice_number` = the ticket number, `payment_ref` = that `due_payments` entry's `id`, `paid_at` = that entry's `paid_at`, and `cash_amount` and `total_amount` both equal to that entry's `cash_amount`.
 
+**Part C: the register log (every time the till drawer opened)**
+
+9. List `cash_drawer_openings` for both dates with the same `store_ids`, `limit=50`, paging until `has_more` is false. Do NOT filter by reason: shift start, shift end, manual opens, refunds, cash sales and repair payments are all wanted.
+10. Keep only rows whose store is exactly `744a2cca-638a-41ee-ae7c-9930877b7c7c`. Each kept row becomes one `drawer_openings` entry: `store_id`, `store_key` (`mcc`), `source_uuid` = the row id, `opened_at` (the exact time StockWise shows, as an ISO timestamp with its timezone), `business_date` in Sydney, `reason` (for example "Shift start", "Shift end", "Manual open (no sale)", "Cash sale", "Repair payment"), `manual_reason` and `note` when the row has them, `staff`, `receipt`, `cash_amount`, `outcome`. Copy values exactly; never invent one. If the register log cannot be read, send the payments anyway and say so in your status line.
+
 **Then send everything**
 
-9. POST one JSON body to `https://scjfvvwylrgpbrmdsjxb.supabase.co/functions/v1/agent-gateway/ingest/cash-sync`, authenticated with `$DAYBOOK_INGEST_TOKEN`. The body is `{"payments":[...]}` with the invoice and ticket payments together. Each payment must contain:
+11. POST one JSON body to `https://scjfvvwylrgpbrmdsjxb.supabase.co/functions/v1/agent-gateway/ingest/cash-sync`, authenticated with `$DAYBOOK_INGEST_TOKEN`. The body is `{"payments":[...],"drawer_openings":[...]}` with the invoice and ticket payments together, plus the register log from Part C. Each payment must contain:
    - `source` (`invoice` or `ticket`), `store_id`, `store_key` (`mcc`), `source_uuid`, `invoice_number`, `payment_ref`
    - `paid_at`, `business_date` in Sydney, `cash_amount`, `total_amount`
    - `payment_method` (`cash`), `status` (`completed`), and `staff`
-10. Send an empty `payments` array when there are no confirmed records so the matcher still rechecks pending camera events. Check the reply says `"ok":true`; retry once if it does not.
-11. Finish with one short internal status line (how many invoices and how many ticket payments). Do not post any Daybook card for this schedule.
+12. Send an empty `payments` array when there are no confirmed records so the matcher still rechecks pending camera events. Check the reply says `"ok":true`; retry once if it does not.
+13. Finish with one short internal status line (how many invoices, ticket payments and register openings). Do not post any Daybook card for this schedule.
 
 ## Arithmetic: use a calculator, never your head
 Every sum, difference, percentage and per-day figure must be computed with python in bash (for example `python3 -c "print(round((70000-18364.50)/21,2))"`), using only numbers from StockWise tools. Round to the cent and quote exactly what python printed.

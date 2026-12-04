@@ -749,7 +749,7 @@ body.rvopen .instcard{display:none!important}
 .rvcard.snap{transition:transform .18s ease}
 .rvnav{position:absolute;top:50%;transform:translateY(-50%);width:30px;height:64px;font-size:34px;line-height:1;color:#fff;opacity:.38;z-index:2;display:flex;align-items:center;justify-content:center}.rvnav.l{left:2px}.rvnav.r{right:2px}
 .rvchip{position:absolute;font-size:11.5px;font-weight:800;border-radius:999px;padding:3px 9px;background:#000a;color:#fff;max-width:calc(100% - 44px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;z-index:2}
-.rvchip.ok{background:#1f8a52e6}.rvchip.warn{background:#b97a0ae6}.rvchip.you{background:#2a6bffe6}
+.rvchip.till{background:#3b6fd4e6}.rvchip.ok{background:#1f8a52e6}.rvchip.warn{background:#b97a0ae6}.rvchip.you{background:#2a6bffe6}
 .rvmsg{position:absolute;inset:0;display:flex;flex-direction:column;gap:10px;align-items:center;justify-content:center;font-size:14px;font-weight:700;opacity:.85;text-align:center;padding:0 30px}
 .rvmsg button{background:#fff2;border-radius:999px;padding:8px 16px;font-weight:800;color:#fff}
 .rvsales{position:absolute;left:12px;right:12px;bottom:38px;max-height:38%;overflow:auto;background:#17181cf2;border:1px solid #fff3;border-radius:16px;padding:8px 10px;z-index:4;font-size:13px;touch-action:pan-y}
@@ -934,7 +934,7 @@ let people = [], projects = [], tasks = [], shop = [], shopQ = '', shEditId = nu
 let sel = null;          // selected date
 let filter = {personId:null, projectId:null};   // independent facets, either or both may be set
 const CASH_PAGE = 20;
-const CASH_COLS = 'id,preserve,store_key,event_uid,detected_at,kind,confidence,track_id,bbox,detections,frame_width,frame_height,snapshot_raw_path,snapshot_annotated_path,clip_path,match_status,matched_payment_id,match_delta_seconds,match_locked,match_note,label,label_note,matched_payment:cash_pos_payments!cash_events_matched_payment_id_fkey(source_ref,cash_amount,total_amount,paid_at)';
+const CASH_COLS = 'id,preserve,store_key,event_uid,detected_at,kind,confidence,track_id,bbox,detections,frame_width,frame_height,snapshot_raw_path,snapshot_annotated_path,clip_path,match_status,matched_payment_id,match_delta_seconds,match_locked,match_note,label,label_note,matched_payment:cash_pos_payments!cash_events_matched_payment_id_fkey(source_ref,cash_amount,total_amount,paid_at),drawer_event_id,drawer_delta_seconds,drawer:cash_drawer_events!cash_events_drawer_event_id_fkey(reason,manual_reason,note,staff,opened_at)';
 const CASH_LABELS = [{v:'confirmed_cash', e:'✅', t:'Confirmed Cash', s:'Cash'}, {v:'false_detection', e:'❌', t:'False Detection', s:'False'}, {v:'unsure', e:'❓', t:'Unsure', s:'Unsure'}, {v:'other', e:'➕', t:'Other', s:'Other'}];
 const CASH_STORES = {mcc:'MCC', mobiletek:'Mobiletek'};
 let cashHas = false, cashTodo = 0, cashLoaded = false, cashLoading = false, cashEvents = [], cashPayments = [], cashReports = [], cashMore = false, cashLimit = CASH_PAGE, cashErr = '', cashSeq = 0, cashToReview = 0;
@@ -2566,7 +2566,7 @@ function cashOpen(){
   cashLimit = CASH_PAGE; cashLoad(); cashSyncLoad(); rvCountLoad();
 }
 // ---- Sync POS Now: starts the existing StockWise agent (real fetch), shows progress, then refreshes the screen ----
-const cashN = n => n + ' new cash payment' + (n === 1 ? '' : 's');
+const cashN = (n, d) => n + ' new cash payment' + (n === 1 ? '' : 's') + (d != null ? ' · ' + d + ' register opening' + (d === 1 ? '' : 's') : '');
 async function cashSyncLoad(){
   const was = !!(cashSync && cashSync.active);
   try{ const r = await agCall('GET', '/cash/sync/status'); if(r && r.ok){ cashSync = r; cashSyncErr = ''; } }
@@ -2578,7 +2578,7 @@ async function cashSyncLoad(){
 }
 function cashSyncDone(){
   const j = cashSync && cashSync.last_job; if(!j) return;
-  toast(j.status === 'done' ? '✅ POS sync finished · ' + cashN(j.imported) : '⚠️ POS sync failed' + (j.error ? ': ' + j.error : ''));
+  toast(j.status === 'done' ? '✅ POS sync finished · ' + cashN(j.imported, j.drawer) : '⚠️ POS sync failed' + (j.error ? ': ' + j.error : ''));
   cashLimit = CASH_PAGE; cashLoad(); cashStart();                                                    // refresh the reconciliation screen
 }
 async function cashSyncStart(){
@@ -2597,8 +2597,8 @@ function cashSyncBlock(){
   if(running) line = `⏳ Fetching from StockWise… started ${esc(act ? timeOf(Date.parse(act.started_at)) : 'now')}. The screen refreshes when it finishes.`;
   else if(cashSyncNote) line = `⚠️ ${esc(cashSyncNote)}`;
   else if(lj && lj.status === 'failed') line = `⚠️ Last manual sync failed: ${esc(lj.error || 'unknown error')}`;
-  else if(lj && lj.status === 'done') line = `✅ Last manual sync (${esc(when(lj.started_at))}): ${esc(cashN(lj.imported))}`;
-  const last = ok ? `Last successful sync: ${esc(when(ok.at))} · ${esc(cashN(ok.new_count))}` : 'No sync recorded yet';
+  else if(lj && lj.status === 'done') line = `✅ Last manual sync (${esc(when(lj.started_at))}): ${esc(cashN(lj.imported, lj.drawer))}`;
+  const last = ok ? `Last successful sync: ${esc(when(ok.at))} · ${esc(cashN(ok.new_count, ok.drawer))}` : 'No sync recorded yet';
   const hint = !s.ready ? '<div class="agfine">Not set up yet: open Agents → Setup and tap Update (or Create) once.</div>' : '';
   return `<div class="cashsync"><div class="cashsyncrow"><button type="button" class="agbtn ok" data-cashsync="1"${running || !s.ready ? ' disabled' : ''}>${running ? 'Syncing…' : 'Sync POS Now'}</button><div class="agfine">${last}</div></div>${line ? `<div class="agfine cashsyncline">${line}</div>` : ''}${hint}<div class="agfine">Scheduled syncs: 1:00 PM and 6:45 PM.</div></div>`;
 }
@@ -2701,15 +2701,21 @@ function cashViewOpen(id){
   }, {passive:false});
   setTimeout(() => root.querySelector('.cashviewclose').focus({preventScroll:true}), 0);
 }
+// the register (till drawer) opening a detection lines up with: shift start/end, manual open, refund...
+function cashTill(ev){ const d = Array.isArray(ev.drawer) ? ev.drawer[0] : ev.drawer; return d && d.opened_at ? d : null; }
+function cashTillWhat(d){ return [d.reason || 'Till opened', d.manual_reason].filter(Boolean).join(' · '); }
+function cashTillGap(sec){ const n = Math.round(Math.abs(Number(sec))); return !(n >= 1) ? 'same moment' : 'camera ' + n + ' s ' + (sec >= 0 ? 'later' : 'earlier'); }
+function cashTillText(ev){ const d = cashTill(ev); return d ? `🗄 Register: ${cashTillWhat(d)}${d.staff ? ' · ' + d.staff : ''} · ${timeOf(Date.parse(d.opened_at))}${ev.drawer_delta_seconds != null ? ' (' + cashTillGap(ev.drawer_delta_seconds) + ')' : ''}${d.note ? ' — ' + d.note : ''}` : ''; }
 function cashMatchText(ev){
   const p = Array.isArray(ev.matched_payment) ? ev.matched_payment[0] : ev.matched_payment;
   if(ev.match_status === 'matched') return p ? `✅ Matched · ${p.source_ref} · $${Number(p.total_amount ?? p.cash_amount).toFixed(2)} · ${timeOf(Date.parse(p.paid_at))}` : `✅ Matched${ev.match_delta_seconds != null ? ' (' + Math.abs(Math.round(ev.match_delta_seconds)) + 's apart)' : ''}`;
-  if(ev.match_status === 'unmatched') return '⚠️ No POS Match';
+  if(ev.match_status === 'unmatched') return cashTill(ev) ? '⚠️ No sale · ' + cashTillText(ev) : '⚠️ No POS Match';
   if(ev.match_status === 'needs_review') return '🟡 Needs Review';
   if(ev.match_status === 'ignored') return 'Ignored for matching';
   return '⏳ Pending POS data';
 }
-function cashStatusBadge(s){
+function cashStatusBadge(s, ev){
+  if(s === 'unmatched' && ev && cashTill(ev)) return `<span class="agsev">🗄 ${esc(cashTillWhat(cashTill(ev)))}</span>`;
   const x = {matched:['✅','Matched'],unmatched:['⚠️','No POS Match'],needs_review:['🟡','Needs Review'],pending:['⏳','Pending'],ignored:['–','Ignored']}[s] || ['⏳','Pending'];
   return `<span class="agsev">${x[0]} ${x[1]}</span>`;
 }
@@ -2729,7 +2735,7 @@ function cashDetail(ev, idx){
     ['Time', ms ? dayLabel(sydYmd(ms)) + ' · ' + timeOf(ms) : '—'], ['Store', cashStoreName(ev.store_key)],
     ev.kind ? ['Type', ev.kind] : null, ev.confidence != null ? ['Confidence', cashPct(ev.confidence)] : null,
     ev.track_id ? ['Track ID', ev.track_id] : null, ev.frame_width && ev.frame_height ? ['Frame', ev.frame_width + ' × ' + ev.frame_height] : null,
-    ['POS match', cashMatchText(ev)], ['Event ID', ev.event_uid],
+    ['POS match', cashMatchText(ev)], cashTill(ev) && ev.match_status !== 'unmatched' ? ['Register', cashTillText(ev).replace('🗄 Register: ', '')] : null, ['Event ID', ev.event_uid],
   ].filter(Boolean);
   const dets = Array.isArray(ev.detections) && ev.detections.length > 1 ? `<div class="agfine">${ev.detections.length} detections in this frame</div>` : '';
   const lbls = CASH_LABELS.map(l => `<button type="button" class="cashlbl${ev.label === l.v ? ' on' : ''}" data-cashlabel="${l.v}" aria-pressed="${ev.label === l.v}"><span>${l.e}</span>${l.t}</button>`).join('');
@@ -2774,7 +2780,7 @@ function renderCash(){
       if(d && d !== lastDay){ lastDay = d; h += `<div class="agday">${esc(dayLabel(d))}</div>`; }
       const open = cashOpenId === ev.id, lab = CASH_LABELS.find(l => l.v === ev.label);
       const sev = lab ? (ev.label === 'confirmed_cash' ? '#2FA66A' : ev.label === 'false_detection' ? '#E0473A' : '#E8A317') : '#8a8f98';
-      h += `<div class="agcard cashcard" style="--sev:${sev}"><button type="button" class="aghead" data-cashopen="${esc(ev.id)}" aria-expanded="${open}"><div class="agmeta">${cashStatusBadge(ev.match_status)}${lab ? `<span class="agsev">${lab.e} ${lab.t}</span>` : '<span class="agdot" aria-label="To review"></span>'}<span class="agshop ${ev.store_key === 'mcc' ? 'mcc' : ev.store_key === 'mobiletek' ? 'mt' : ''}">${esc(cashStoreName(ev.store_key))}</span><span class="agtime">${esc(ms ? timeOf(ms) : '')}</span></div><div class="aghl">Cash handling${ev.confidence != null ? ' · ' + cashPct(ev.confidence) : ''}</div><div class="agprev">${esc(cashMatchText(ev))}${ev.track_id ? ' · Track '+esc(ev.track_id) : ''}</div></button>${open ? cashDetail(ev, i) : ''}</div>`;
+      h += `<div class="agcard cashcard" style="--sev:${sev}"><button type="button" class="aghead" data-cashopen="${esc(ev.id)}" aria-expanded="${open}"><div class="agmeta">${cashStatusBadge(ev.match_status, ev)}${lab ? `<span class="agsev">${lab.e} ${lab.t}</span>` : '<span class="agdot" aria-label="To review"></span>'}<span class="agshop ${ev.store_key === 'mcc' ? 'mcc' : ev.store_key === 'mobiletek' ? 'mt' : ''}">${esc(cashStoreName(ev.store_key))}</span><span class="agtime">${esc(ms ? timeOf(ms) : '')}</span></div><div class="aghl">Cash handling${ev.confidence != null ? ' · ' + cashPct(ev.confidence) : ''}</div><div class="agprev">${esc(cashMatchText(ev))}${ev.track_id ? ' · Track '+esc(ev.track_id) : ''}</div></button>${open ? cashDetail(ev, i) : ''}</div>`;
     });
     h += '</div>';
     if(cashMore) h += `<button type="button" class="agmore" data-cashmore="1">Show ${CASH_PAGE} more</button>`;
@@ -2934,6 +2940,7 @@ function rvChips(e){
   else if(e.match_status === 'needs_review') st = '🟡 Needs review';
   else if(e.match_status === 'ignored') st = 'Not matched (ignored)';
   else if(e.match_status === 'pending') st = '⏳ Waiting for POS data';
+  else if(cashTill(e)){ const d = cashTill(e); cls = 'till'; st = `🗄 ${cashTillWhat(d)}${d.staff ? ' · ' + d.staff : ''}`; }
   else st = '⚠ No sale found';
   const you = e.label ? `<span class="rvchip you" style="right:22px;top:8px">You: ${RV_LBL[e.label] || e.label}</span>` : '';
   const side = `<button type="button" data-rv="side" class="rvchip" style="right:22px;bottom:8px;pointer-events:auto" aria-label="Switch photo">${rv.side === 'raw' ? 'Raw' : 'Boxes'}</button>`;
@@ -2979,8 +2986,11 @@ async function rvSalesOpen(e){
   rv.sales = {id: e.id, rows: null};
   rvSalesDraw();
   try{
-    const {data, error} = await sb.from('cash_pos_payments').select('id,source_ref,paid_at,cash_amount,total_amount,matched_event_id,reconciliation_status').eq('store_key', e.store_key).gte('paid_at', lo).lte('paid_at', hi).order('paid_at');
+    const [{data, error}, r2] = await Promise.all([
+      sb.from('cash_pos_payments').select('id,source_ref,paid_at,cash_amount,total_amount,matched_event_id,reconciliation_status').eq('store_key', e.store_key).gte('paid_at', lo).lte('paid_at', hi).order('paid_at'),
+      sb.from('cash_drawer_events').select('id,opened_at,reason,manual_reason,note,staff,receipt,cash_amount').eq('store_key', e.store_key).gte('opened_at', lo).lte('opened_at', hi).order('opened_at').then(r => r, () => ({data: []}))]);   // register openings load alongside the sales; if they can't load the sales still show
     if(error) throw error; if(!rv || !rv.sales || rv.sales.id !== e.id) return;
+    rv.sales.till = ((r2 && r2.data) || []).map(d => ({...d, gap: (et - Date.parse(d.opened_at)) / 1000})).sort((a, b) => Math.abs(a.gap) - Math.abs(b.gap)).slice(0, 4);
     rv.sales.rows = (data || []).map(p => ({...p, gap: (Date.parse(p.paid_at) - et) / 1000})).sort((a, b) => { const k = p => (!p.matched_event_id && Math.abs(p.gap) <= 120) ? 0 : p.matched_event_id === e.id ? 1 : 2; return k(a) - k(b) || Math.abs(a.gap) - Math.abs(b.gap); }).slice(0, 4);
   }catch(err){ if(rv && rv.sales) rv.sales.err = true; }
   rvSalesDraw();
@@ -2997,9 +3007,12 @@ function rvSalesDraw(){
     const act = mine ? '<span class="st">✅ matched</span>' : other ? '<span class="st">used by another</span>' : near ? `<button type="button" data-rv="match" data-pid="${esc(p.id)}">Match</button>` : '<span class="st">too far apart</span>';
     return `<div class="sale"><span><b>${esc(p.source_ref)} · $${Number(p.total_amount ?? p.cash_amount).toFixed(2)}</b><small>${esc(rvSecs(Date.parse(p.paid_at)))} · ${gap}</small></span>${act}</div>`;
   }).join('');
+  const linkedAt = cashTill(e) ? Date.parse(cashTill(e).opened_at) : null, isLinked = d => linkedAt != null && Math.abs(linkedAt - Date.parse(d.opened_at)) < 1000;
+  const tl = (S.till || []).slice().sort((a, b) => isLinked(b) - isLinked(a)).map(d => `<div class="sale"><span><b>🗄 ${esc(cashTillWhat(d))}${d.staff ? ' · ' + esc(d.staff) : ''}</b><small>${esc(rvSecs(Date.parse(d.opened_at)))} · ${cashTillGap(d.gap)}${d.receipt ? ' · ' + esc(d.receipt) : ''}${d.note ? ' · ' + esc(d.note) : ''}</small></span><span class="st">${isLinked(d) ? '✅ linked' : ''}</span></div>`).join('');
+  if(tl){ const th = '<div class="hint" style="margin-top:6px">🗄 Till drawer openings nearby</div>' + tl; body = cashTill(e) ? th + '<div class="hint" style="margin-top:8px">Sales nearby</div>' + body : body + th; }   // a linked register opening is the answer, so it goes first
   const hint = e.match_status === 'needs_review' ? '<div class="hint">More than one sale could fit. Tap Match on the right one, or just decide with 👍 / 👎.</div>' : '';
   const el = document.createElement('div'); el.id = 'rvSales'; el.className = 'rvsales'; el.dataset.rv = 'panel';
-  el.innerHTML = `<h6><span>Detection at ${esc(rvSecs(et))} · sales nearby</span><button type="button" data-rv="salesx" aria-label="Close">✕</button></h6>${hint}${body}`;
+  el.innerHTML = `<h6><span>Detection at ${esc(rvSecs(et))} · nearby</span><button type="button" data-rv="salesx" aria-label="Close">✕</button></h6>${hint}${body}`;
   const st = $('#rvStage'); if(st) st.appendChild(el);
 }
 async function rvMatch(pid){

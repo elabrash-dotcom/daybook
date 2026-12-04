@@ -14,7 +14,7 @@ const events = Array.from({length:N}, (_, i) => ({ id:id(i), preserve:false, use
   match_status: i === 5 ? 'matched' : 'unmatched', matched_payment_id:null, match_delta_seconds:null, match_locked:false, match_note:null, label:null, label_note:null, labelled_at:null,
   matched_payment: i === 5 ? {source_ref:'T00M64', cash_amount:150, total_amount:150, paid_at:new Date(now - (N - 5) * 5e3 + 11e3).toISOString()} : null }));
 for(let k = 0; k < 7; k++){ const e = {...events[0], id:id(100 + k), event_uid:'old'+k, detected_at:new Date(now - 3 * 864e5 - (7 - k) * 5e3).toISOString(), snapshot_raw_path:'u1/rawold'+k, snapshot_annotated_path:'u1/annold'+k, match_status:'unmatched', matched_payment:null, label:null}; events.push(e); }
-const payments = [], reviews = [];
+const payments = [], reviews = [], drawers = [];
 const patches = [], imgReqs = [], linkCalls = [], errors = []; let failPatch = false;
 const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900"><rect width="1600" height="900" fill="${c}"/><rect x="760" y="380" width="120" height="80" fill="none" stroke="#3f3" stroke-width="8"/><text x="60" y="140" font-size="90" fill="#fff">${t}</text></svg>`;
 
@@ -49,6 +49,7 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
       if(ord.startsWith('labelled_at')) rows.sort((a, b) => String(b.labelled_at).localeCompare(String(a.labelled_at))); else rows.sort((a, b) => ord.includes('.asc') ? a.detected_at.localeCompare(b.detected_at) : b.detected_at.localeCompare(a.detected_at));
       const off = +u.searchParams.get('offset') || 0, lim = +u.searchParams.get('limit') || 1000; return cr(rows.slice(off, off + lim));
     }
+    if(p === '/rest/v1/cash_drawer_events'){ let rows = drawers.slice(); for(const k of ['gte', 'lte']) for(const v of u.searchParams.getAll('opened_at')){ const [op, ...r] = v.split('.'); if(op === k){ const t = Date.parse(r.join('.')); rows = rows.filter(x => k === 'gte' ? Date.parse(x.opened_at) >= t : Date.parse(x.opened_at) <= t); } } return cr(rows); }
     if(p === '/rest/v1/cash_pos_payments'){ let rows = payments.slice(); for(const k of ['gte', 'lte']) for(const v of u.searchParams.getAll('paid_at')){ const [op, ...r] = v.split('.'); if(op === k){ const t = Date.parse(r.join('.')); rows = rows.filter(x => k === 'gte' ? Date.parse(x.paid_at) >= t : Date.parse(x.paid_at) <= t); } } return cr(rows); }
     if(p === '/rest/v1/agents') return J([{id:'a1', slug:'stockwise', name:'StockWise', description:'', status:'active'}]);
     if(p.startsWith('/rest/v1/')) return cr([]);
@@ -236,7 +237,36 @@ const svg = (t, c) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600
   await pg.click('#rvSales [data-rv="salesx"]'); ok(!await pg.locator('#rvSales').count(), 'the ✕ closes the sheet');
   await pg.click('.rvbtn.c'); await pg.waitForFunction(() => document.querySelector('#rvCt').dataset.i === '3'); await photoLoaded();
   await pg.click('#rvCard [data-rv="sales"]'); await pg.waitForSelector('#rvSales');
+  console.log('DBG2', (await pg.locator('#rvSales').innerText()).replace(/\n/g,' | '));
   ok(/I99Z99/.test(await pg.locator('#rvSales').innerText()) && /too far apart/.test(await pg.locator('#rvSales').innerText()) && !await pg.locator('#rvSales .sale', {hasText: 'I99Z99'}).locator('[data-rv="match"]').count(), 'a sale too far away is marked "too far apart" and has no Match button');
+  await pg.click('#rvSales [data-rv="salesx"]');
+  // ---- register (cash drawer) matching: a detection with no sale that lines up with the till opening ----
+  await pg.click('[data-rv="close"]'); await pg.waitForSelector('[data-rvstart]');
+  const tNow = Date.now(), openedAt = new Date(tNow - 24e3).toISOString();
+  const till = {reason: 'Shift start', manual_reason: '', note: '', staff: 'Yusief', opened_at: openedAt};
+  const td = {...events[0], id: id(300), event_uid: 'till1', label: null, labelled_at: null, detected_at: new Date(tNow).toISOString(), snapshot_raw_path: 'u1/rawt1', snapshot_annotated_path: 'u1/annt1', match_status: 'unmatched', matched_payment: null, drawer: till, drawer_event_id: 'dr1', drawer_delta_seconds: 24};
+  const tm = {...td, id: id(301), event_uid: 'till2', detected_at: new Date(tNow - 1e3).toISOString(), drawer: {reason: 'Manual open (no sale)', manual_reason: 'Getting change', note: 'for the bus', staff: 'Yusief', opened_at: new Date(tNow - 3e3).toISOString()}, drawer_event_id: 'dr2', drawer_delta_seconds: 2};
+  events.push(td, tm);
+  drawers.push({id: 'dr1', opened_at: openedAt, reason: 'Shift start', manual_reason: '', note: '', staff: 'Yusief', receipt: '', cash_amount: 0},
+    {id: 'dr2', opened_at: tm.drawer.opened_at, reason: 'Manual open (no sale)', manual_reason: 'Getting change', note: 'for the bus', staff: 'Yusief', receipt: '', cash_amount: 0});
+  await pg.click('[data-rvstart]'); await photoLoaded();
+  for(let k = 0; k < 3 && !/newest first/.test(await ct()); k++){ const was = await ct(); await pg.click('[data-rv="order"]'); await pg.waitForFunction(w => document.querySelector('#rvCt').innerText !== w, was, {timeout: 6000}); await photoLoaded(); await pg.waitForTimeout(200); }
+  { const was = await ct(); await pg.click('[data-rv="order"]'); await pg.waitForFunction(w => document.querySelector('#rvCt').innerText !== w, was, {timeout: 6000}); await pg.click('[data-rv="order"]'); await pg.waitForFunction(w => document.querySelector('#rvCt').innerText === w, was, {timeout: 6000}); await photoLoaded(); await pg.waitForTimeout(200); }   // two switches reload the queue so the new detections appear
+  for(let k = 0; k < 6 && !(await pg.locator('#rvCard img').evaluate(i => i.src)).includes('till1'); k++){ await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(250); }   // the queue keeps you on the photo you were on, so go to the new detection
+  await photoLoaded();
+  const chipTxt = await pg.locator('#rvCard [data-rv="sales"]').innerText();
+  ok(/🗄/.test(chipTxt) && /Shift start/.test(chipTxt) && /Yusief/.test(chipTxt) && !/No sale found/.test(chipTxt), 'a detection with no sale but a till opening shows the register chip instead of "No sale found": ' + chipTxt);
+  const chipBox = await pg.locator('#rvCard [data-rv="sales"]').boundingBox(), stg = await pg.locator('#rvStage').boundingBox(); ok(chipBox.height < 30 && chipBox.width < stg.width * 0.8, 'the register chip stays small: ' + Math.round(chipBox.width) + '×' + Math.round(chipBox.height) + 'px');
+  await pg.click('#rvCard [data-rv="sales"]'); await pg.waitForSelector('#rvSales .sale');
+  const sheet = await pg.locator('#rvSales').innerText();
+  ok(/Till drawer openings nearby/.test(sheet) && sheet.indexOf('Shift start') < sheet.indexOf('Getting change') && sheet.indexOf('Shift start') < sheet.indexOf('I57L18') && /Shift start · Yusief/.test(sheet) && /camera 24 s later/.test(sheet) && /Getting change/.test(sheet) && /linked/.test(sheet), 'the sheet lists the till openings with who, when and how far apart, and marks the linked one: ' + sheet.replace(/\n/g, ' | ').slice(0, 220));
+  await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-till.png'});
+  await pg.click('#rvSales [data-rv="salesx"]');
+  ok(patches.length > 0 && !patches.some(x => x.id === td.id), 'looking at the register changed nothing (no label saved)');
+  for(let k = 0; k < 6 && !(await pg.locator('#rvCard img').evaluate(i => i.src)).includes('till2'); k++){ await pg.keyboard.press('ArrowRight'); await pg.waitForTimeout(250); } await photoLoaded();
+  ok(/Manual open/.test(await pg.locator('#rvCard [data-rv="sales"]').innerText()), 'the next one shows its own manual open on the chip');
+  await pg.click('#rvCard [data-rv="sales"]'); await pg.waitForSelector('#rvSales .sale'); await pg.waitForFunction(() => /Getting change/.test(document.querySelector('#rvSales').innerText), null, {timeout: 6000});
+  ok(/Getting change/.test(await pg.locator('#rvSales').innerText()) && /for the bus/.test(await pg.locator('#rvSales').innerText()), 'the sheet shows the reason picked (Getting change) and the note')
   await pg.click('#rvSales [data-rv="salesx"]');
   await pg.screenshot({path: (process.env.SHOTS || '/tmp') + '/review-2.png'});
   ok(!(await pg.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1)), 'no horizontal scroll at phone width');
