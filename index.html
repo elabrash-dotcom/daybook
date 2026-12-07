@@ -55,6 +55,7 @@ button{cursor:pointer;border:0;background:none;padding:0}
 .me .badge{position:absolute;right:-2px;top:-2px;width:22px;height:22px;border-radius:50%;background:var(--surface);display:grid;place-items:center;color:var(--ink-2);box-shadow:var(--shadow)}
 .me .badge svg{width:13px;height:13px}
 .hbtns{display:flex;gap:8px;flex:none}
+.hb.spin svg{animation:hbspin .8s linear infinite}@keyframes hbspin{to{transform:rotate(360deg)}}
 .hb{width:50px;height:50px;border-radius:50%;background:var(--surface);color:var(--ink-2);display:grid;place-items:center;box-shadow:var(--shadow)}
 .hb svg{width:22px;height:22px}
 .setgroup{background:var(--surface);border-radius:20px;display:flex;flex-direction:column;overflow:hidden}
@@ -1767,7 +1768,7 @@ function render(){
     return;
   }
   $('#top').innerHTML = `<header class="top"><div><h1>${greeting()}, ${esc(myName())}</h1><div class="sub">${esc(longDate(today()))}</div></div>
-    <div class="hbtns"><button class="hb" data-tsearch aria-label="Search tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button><button class="hb" data-overview aria-label="Overview">${I.chart}</button><button class="hb" data-theme-quick aria-label="Switch light or dark">${isDark()?I.sun:I.moon}</button><button class="me" data-settings aria-label="Settings">${esc(initials(myName()))}<span class="badge">${I.gear}</span></button></div></header>` + renderWeek();
+    <div class="hbtns"><button class="hb" data-tsearch aria-label="Search tasks"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></button><button class="hb" data-refresh aria-label="Refresh"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg></button><button class="hb" data-overview aria-label="Overview">${I.chart}</button><button class="hb" data-theme-quick aria-label="Switch light or dark">${isDark()?I.sun:I.moon}</button><button class="me" data-settings aria-label="Settings">${esc(initials(myName()))}<span class="badge">${I.gear}</span></button></div></header>` + renderWeek();
   renderQA();
   $('#rest').innerHTML = renderOverdue() + renderTools() + renderChips() + renderDay();
 }
@@ -2278,6 +2279,7 @@ $('#app').addEventListener('click', e => {
   else if('settings' in b.dataset) settingsSheet();
   else if('themeQuick' in b.dataset) setTheme(isDark()?'light':'dark');
   else if('history' in b.dataset){ mode='history'; histLimit=60; render(); window.scrollTo({top:0}); }
+  else if('refresh' in b.dataset){ b.classList.add('spin'); try{ if(db && db.reload) db.reload(); if(typeof agKick === 'function' && agAgents && agAgents.length) agKick('all'); if(cashHas) cashLoad(); checkForUpdate(false); }catch(_){} setTimeout(() => { b.classList.remove('spin'); toast('Refreshed ✅'); }, 900); }
   else if('tsearch' in b.dataset){ tq = ''; tsFocus = true; render(); window.scrollTo({top:0}); }
   else if('tsclose' in b.dataset){ tq = null; render(); window.scrollTo({top:0}); }
   else if('overview' in b.dataset){ mode='overview'; render(); window.scrollTo({top:0}); }
