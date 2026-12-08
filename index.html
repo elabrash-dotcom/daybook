@@ -990,8 +990,11 @@ const byCreated = (a,b) => (a.date||'9999').localeCompare(b.date||'9999') || (a.
 const pids = t => (Array.isArray(t.personIds) && t.personIds.length) ? t.personIds : [t.personId||'me'];
 const prioRank = t => t.priority ? t.priority : Infinity;
 const namesOf = ids => ids.map(i=>{ const p = person(i); return p.isMe?'Me':p.name; });
+// Dot's own tasks only show when Dot is selected, never under "Everyone".
+const isDot = id => /^dot$/i.test(((people.find(x=>x.id===id)||{}).name||'').trim());
 function passes(t){
   if(filter.personId && !pids(t).includes(filter.personId)) return false;
+  if(!filter.personId){ const ids = pids(t); if(ids.length && ids.every(isDot)) return false; }
   if(filter.projectId && t.projectId!==filter.projectId) return false;
   return true;
 }
