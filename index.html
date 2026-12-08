@@ -1061,6 +1061,11 @@ function pushTask(id){
   saveTask({...t, date:next});
   toast('Moved to ' + dayLabel(next), 'Undo', () => { const c = tasks.find(x=>x.id===id); if(c) saveTask({...c, date:t.date}); });
 }
+function moveToToday(id){
+  const t = tasks.find(x=>x.id===id); if(!t) return;
+  saveTask({...t, date:today()});
+  toast('Moved to today', 'Undo', () => { const c = tasks.find(x=>x.id===id); if(c) saveTask({...c, date:t.date}); });
+}
 function moveOverdue(){
   const t0 = today();
   tasks.filter(t=>!t.done && t.date && t.date<t0 && passes(t)).forEach(t=>saveTask({...t, date:t0}));
@@ -1548,7 +1553,9 @@ function item(t, ctx){
   if(!bits.length) bits.push(t.done ? 'Finished' : 'To do');
   const side = t.done
     ? `<div class="side"><span class="ic">${I.check}</span>${esc(timeOf(t.doneAt))}</div>`
-    : `<button class="side" data-act="push" aria-label="Push to later"><span class="ic">${I.arrow}</span>${(!t.date||t.date<=t0)?'Tmrw':'+1 day'}</button>`;
+    : `${(t.date && t.date<t0)
+      ? `<button class="side" data-act="totoday" aria-label="Move to today"><span class="ic">${I.arrow}</span>Today</button>`
+      : `<button class="side" data-act="push" aria-label="Push to later"><span class="ic">${I.arrow}</span>${(!t.date||t.date<=t0)?'Tmrw':'+1 day'}</button>`}`;
   const isRem = !t.done && t.time && t.remindAt;
   const remPill = isRem ? `<span class="rempill${t.remindAt<=Date.now()?' past':''}">${I.clock}${esc(hhmm(t.time))}${(ctx==='rem' || t.date!==sel) && t.date ? ' · ' + esc(dayLabel(t.date)) : ''}</span>` : '';
   return `<div class="item${t.done?' done':''}${isRem?' rem':''}" data-id="${esc(t.id)}">
@@ -2264,6 +2271,7 @@ $('#app').addEventListener('click', e => {
     if(it.classList.contains('swiped')){ closeSwipes(); return; }
     if(b.dataset.act==='toggle') completeTask(id, tasks.find(x=>x.id===id)?.done ? null : it);
     else if(b.dataset.act==='push') pushTask(id);
+    else if(b.dataset.act==='totoday') moveToToday(id);
     else if(b.dataset.act==='priority') quickPrioritySheet(id);
     else if(b.dataset.act==='open'){ const t = tasks.find(x=>x.id===id); if(t) taskSheet(t); }
     return; }
