@@ -2292,7 +2292,7 @@ $('#app').addEventListener('click', e => {
   else if('settings' in b.dataset) settingsSheet();
   else if('themeQuick' in b.dataset) setTheme(isDark()?'light':'dark');
   else if('history' in b.dataset){ mode='history'; histLimit=60; render(); window.scrollTo({top:0}); }
-  else if('refresh' in b.dataset){ b.classList.add('spin'); try{ if(db && db.reload) db.reload(); if(typeof agKick === 'function' && agAgents && agAgents.length) agKick('all'); if(cashHas) cashLoad(); checkForUpdate(false); }catch(_){} setTimeout(() => { b.classList.remove('spin'); toast('Refreshed ✅'); }, 900); }
+  else if('refresh' in b.dataset){ b.classList.add('spin'); (async () => { let ok = true; try{ const { error } = await sb.auth.getUser(); if(error) ok = false; if(db && db.reload) await db.reload(); if(typeof agKick === 'function' && agAgents && agAgents.length) agKick('all'); if(cashHas) cashLoad(); checkForUpdate(false); }catch(_){ ok = false; } b.classList.remove('spin'); toast(ok && synced ? 'Refreshed ✅' : 'Couldn’t reach the server. Check your connection or sign in again.'); })(); }
   else if('tsearch' in b.dataset){ tq = ''; tsFocus = true; render(); window.scrollTo({top:0}); }
   else if('tsclose' in b.dataset){ tq = null; render(); window.scrollTo({top:0}); }
   else if('overview' in b.dataset){ mode='overview'; render(); window.scrollTo({top:0}); }
@@ -2369,7 +2369,9 @@ render();
 const SUPABASE_URL = 'https://scjfvvwylrgpbrmdsjxb.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_-BRGJ7waDQ_POQOQXhF0Wg_UU6zonmg';
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
-  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false }
+  auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false },
+  // Never answer from the phone's HTTP cache: a refresh must show what is really in the database.
+  global: { fetch: (u, o) => fetch(u, { ...(o || {}), cache: 'no-store' }) }
 });
 window.__sb = sb;
 
@@ -2444,7 +2446,7 @@ function makeDb(sb){
   };
   const channels = [], loads = [];
   return {
-    reload(){ loads.forEach(l => l()); },
+    reload(){ return Promise.all(loads.map(l => l())); },
     collection(col){
       return {
         doc(id){
@@ -2491,7 +2493,7 @@ function makeDb(sb){
 
 function startSync(){
   db = makeDb(sb); synced = true;
-  const sub = (col, set) => db.collection(col).onSnapshot(s => { set(s.docs.map(d=>({id:d.id, ...d.data()}))); render(); },
+  const sub = (col, set) => db.collection(col).onSnapshot(s => { synced = true; set(s.docs.map(d=>({id:d.id, ...d.data()}))); render(); },
     () => { synced = false; render(); });
   db.doc('settings/app').onSnapshot(d => { if(d.exists){ settings = {...settings, ...d.data()}; render(); } }, ()=>{});
   sub('people', v=>people=v); sub('projects', v=>projects=v); sub('tasks', v=>tasks=v); sub('shopping', v=>shop=v); sub('beach', v=>beach=v); sub('notes', v=>notes=v); sub('kids', v=>kids=v); sub('kid_points', v=>kidPts=v); sub('mark_labels', v=>markLabels=v); sub('day_marks', v=>marks=v);
