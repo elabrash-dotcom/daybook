@@ -2292,7 +2292,7 @@ $('#app').addEventListener('click', e => {
   else if('settings' in b.dataset) settingsSheet();
   else if('themeQuick' in b.dataset) setTheme(isDark()?'light':'dark');
   else if('history' in b.dataset){ mode='history'; histLimit=60; render(); window.scrollTo({top:0}); }
-  else if('refresh' in b.dataset){ b.classList.add('spin'); (async () => { let ok = true; try{ const { error } = await sb.auth.getUser(); if(error) ok = false; if(db && db.reload) await db.reload(); if(typeof agKick === 'function' && agAgents && agAgents.length) agKick('all'); if(cashHas) cashLoad(); checkForUpdate(false); }catch(_){ ok = false; } b.classList.remove('spin'); toast(ok && synced ? 'Refreshed ✅' : 'Couldn’t reach the server. Check your connection or sign in again.'); })(); }
+  else if('refresh' in b.dataset){ b.classList.add('spin'); (async () => { let ok = true; try{ const { error } = await sb.auth.getUser(); if(error) ok = false; if(!db){ startSync(); await new Promise(r => setTimeout(r, 1200)); } else if(db.reload) await db.reload(); if(typeof agKick === 'function' && agAgents && agAgents.length) agKick('all'); if(cashHas) cashLoad(); checkForUpdate(false); }catch(_){ ok = false; } b.classList.remove('spin'); toast(ok && synced ? 'Refreshed ✅' : 'Couldn’t reach the server. Check your connection or sign in again.'); })(); }
   else if('tsearch' in b.dataset){ tq = ''; tsFocus = true; render(); window.scrollTo({top:0}); }
   else if('tsclose' in b.dataset){ tq = null; render(); window.scrollTo({top:0}); }
   else if('overview' in b.dataset){ mode='overview'; render(); window.scrollTo({top:0}); }
@@ -2505,7 +2505,9 @@ function stopSync(){ if(db && db.teardown) db.teardown(); db = null; synced = nu
 function showApp(){
   $('#loginwrap').style.display = 'none';
   $('#app').style.display = 'flex';
-  startSync();
+  // Sync starts once per sign-in. Auth fires showApp() several times (start-up, every token refresh); a second startSync()
+  // used to crash on the settings channel and leave an empty db behind, so Refresh and live updates did nothing until a restart.
+  if(!db) startSync();
 }
 function showLogin(err){
   stopSync();
