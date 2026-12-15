@@ -224,6 +224,23 @@ Deno.serve(async (req) => {
     if (gate) return json({ error: gate.error }, gate.status);
     if (who.channel === "camera") {
       if (!who.storeKey || !who.deviceId) return json({ error: "device has no store" }, 403);
+      // Review receipt pilot: read one event's label, scoped to the authenticated camera.
+      if (path === "/cash/review-label" && req.method === "GET") {
+        const uid = new URL(req.url).searchParams.get("event_id");
+        if (!uid || !/^evt_[A-Za-z0-9_-]{1,120}$/.test(uid)) return json({ error: "invalid event_id" }, 400);
+        const { data, error } = await sb.from("cash_events")
+          .select("event_uid,label,labelled_at")
+          .eq("owner_id", who.ownerId)
+          .eq("device_id", who.deviceId)
+          .eq("store_key", who.storeKey)
+          .eq("event_uid", uid)
+          .maybeSingle();
+        if (error) return json({ error: "could not read review label" }, 503);
+        if (!data) return json({ error: "event not found" }, 404);
+        const label = (data.label === "confirmed_cash" || data.label === "false_detection") && data.labelled_at ? data.label : null;
+        return new Response(JSON.stringify({ event_id: data.event_uid, label, labelled_at: label ? data.labelled_at : null }),
+          { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store", Vary: "Authorization" } });
+      }
       const res = await handleCash(req, path, { ownerId: who.ownerId, deviceId: who.deviceId, storeKey: who.storeKey }, cashStore, json);
       return res ?? json({ error: "not found" }, 404);
     }
