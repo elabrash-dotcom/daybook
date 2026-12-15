@@ -210,6 +210,25 @@ Deno.serve(async (req) => {
           }
         } catch (err) { console.error("cash snapshot archive:", err instanceof Error ? err.message : "internal error"); }
       }
+      if (b?.force_report !== true && typeof b?.date !== "string") {
+        try {
+          const {data:jobs,error:queueError}=await sb.rpc("cash_legacy_archive_claim");
+          if (queueError) throw new Error("historic archive queue unavailable");
+          if (Array.isArray(jobs) && jobs.length>0) {
+            if (jobs.length>40) throw new Error("historic archive batch too large");
+            const allowed=/^[0-9a-f-]{36}\/[A-Za-z0-9_-]+\/\d{4}-\d{2}-\d{2}\/evt_[A-Za-z0-9_-]{1,120}\/(?:raw|annotated)\.jpg$/;
+            if(jobs.some(j=>typeof j.raw_path!=="string"||typeof j.annotated_path!=="string"
+              ||!allowed.test(j.raw_path)||!allowed.test(j.annotated_path)
+              ||!j.raw_path.endsWith("/raw.jpg")||j.raw_path.replace(/raw\.jpg$/,"annotated.jpg")!==j.annotated_path))
+              throw new Error("historic archive key failed integrity check");
+            const keys=jobs.flatMap(j=>[j.raw_path,j.annotated_path]);
+            await sb.storage.from("cash-snapshots").remove(keys);
+            // Finalize only those for which both private Storage objects are now absent.
+            const {error:finishError}=await sb.rpc("cash_legacy_archive_finish",{p_events:jobs.map(j=>j.event_id)});
+            if(finishError) throw new Error("historic archive finish unavailable");
+          }
+        } catch(err){ console.error("cash historic archive:",err instanceof Error?err.message:"internal error"); }
+      }
       return json(result);
     }
     // Operations route (cron key only, never a browser): start the manual sync, read its status, or read the LIVE schedule list.
