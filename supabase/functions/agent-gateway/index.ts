@@ -224,6 +224,22 @@ Deno.serve(async (req) => {
     if (gate) return json({ error: gate.error }, gate.status);
     if (who.channel === "camera") {
       if (!who.storeKey || !who.deviceId) return json({ error: "device has no store" }, 403);
+      // Periodic review sync for a camera's own events only. No deletion or acknowledgement writes.
+      if (path === "/cash/review-labels" && req.method === "GET") {
+        const after = new URL(req.url).searchParams.get("after");
+        if (after && !/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(after)) return json({ error: "invalid cursor" }, 400);
+        let query = sb.from("cash_events").select("id,event_uid,label,labelled_at")
+          .eq("owner_id", who.ownerId).eq("device_id", who.deviceId).eq("store_key", who.storeKey)
+          .in("label", ["confirmed_cash", "false_detection"]).not("labelled_at", "is", null)
+          .order("id", { ascending: true }).limit(20);
+        if (after) query = query.gt("id", after);
+        const { data, error } = await query;
+        if (error) return json({ error: "could not read review labels" }, 503);
+        const rows = data ?? [];
+        return new Response(JSON.stringify({ rows: rows.map(({event_uid,label,labelled_at})=>({event_id:event_uid,label,labelled_at})),
+          next: rows.length === 20 ? rows[19].id : null }),
+          { headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "private, no-store", Vary: "Authorization" } });
+      }
       // Review receipt pilot: read one event's label, scoped to the authenticated camera.
       if (path === "/cash/review-label" && req.method === "GET") {
         const uid = new URL(req.url).searchParams.get("event_id");
