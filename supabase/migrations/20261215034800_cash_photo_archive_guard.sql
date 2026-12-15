@@ -51,7 +51,11 @@ begin
   select e.* into ev from public.cash_photo_archive_jobs j join public.cash_events e on e.id=j.event_id
    where e.device_id=p_device and j.state='pending' order by j.planned_at limit 1 for update of e;
   if found then
-    return query select j.event_id,j.path from public.cash_photo_archive_jobs j where j.event_id=ev.id;
+    return query select j.event_id,j.path from public.cash_photo_archive_jobs j where j.event_id=ev.id
+       and (not exists(select 1 from storage.objects o where o.bucket_id='cash-snapshots' and o.name=j.path)
+         or exists(select 1 from public.cash_review_receipts a where a.event_id=ev.id and a.device_id=ev.device_id
+           and a.label=ev.label and a.labelled_at=ev.labelled_at and a.checked_at>=now()-interval '16 hours'
+           and a.received_at>=now()-interval '16 hours'));
     return;
   end if;
   select e.* into ev from public.cash_events e
@@ -63,9 +67,8 @@ begin
     and a.device_id=e.device_id and a.label=e.label and a.labelled_at=e.labelled_at
     and a.checked_at>=now()-interval '16 hours' and a.received_at>=now()-interval '16 hours'
     and e.snapshot_raw_path is null and e.snapshot_annotated_path is not null
-    and split_part(e.snapshot_annotated_path,'/',1)=e.owner_id::text
-    and split_part(e.snapshot_annotated_path,'/',5)='annotated.jpg'
-    and cardinality(string_to_array(e.snapshot_annotated_path,'/'))=5
+    and e.snapshot_annotated_path = e.owner_id::text||'/'||e.store_key||'/'||
+      to_char(e.detected_at at time zone 'Australia/Sydney','YYYY-MM-DD')||'/'||e.event_uid||'/annotated.jpg'
     and e.snapshots_archived_at is null
     and not exists (select 1 from public.cash_photo_archive_jobs j where j.event_id=e.id)
   order by e.labelled_at,e.id limit 1 for update of e skip locked;
