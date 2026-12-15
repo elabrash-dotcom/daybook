@@ -184,7 +184,33 @@ Deno.serve(async (req) => {
       const key=req.headers.get("x-cron-key")||"";
       if(!key||key!==await secret("cron_key")) return json({error:"forbidden"},403);
       const b = await req.json().catch(() => ({}));
-      return json(await runCashTick(sb, new Date(), b?.force_report === true, typeof b?.date === "string" ? b.date : undefined));
+      const result = await runCashTick(sb, new Date(), b?.force_report === true, typeof b?.date === "string" ? b.date : undefined);
+      // Archive is separately gated; never let its failure interrupt POS/cash reconciliation.
+      // One existing five-minute cron tick may process at most one annotated JPEG.
+      if (b?.force_report !== true && typeof b?.date !== "string") {
+        try {
+          const {data:enabled,error:cfgError}=await sb.from("cash_photo_archive_settings")
+            .select("device_id").eq("enabled",true).order("device_id").limit(1).maybeSingle();
+          if (cfgError) throw new Error("archive settings unavailable");
+          if (enabled) {
+            const {data:job,error:claimError}=await sb.rpc("cash_photo_archive_claim",{p_device:enabled.device_id}).maybeSingle();
+            if (claimError) throw new Error("archive claim unavailable");
+            if (job) {
+              const path = job.object_path;
+              if (typeof path !== "string" || !/^[0-9a-f-]{36}\/[A-Za-z0-9_-]+\/\d{4}-\d{2}-\d{2}\/evt_[A-Za-z0-9_-]{1,120}\/annotated\.jpg$/.test(path))
+                throw new Error("archive key failed integrity check");
+              const {error:storageError}=await sb.storage.from("cash-snapshots").remove([path]);
+              if (storageError && !["404","not_found","NoSuchKey"].includes(String(storageError.statusCode??storageError.name)))
+                throw new Error("archive storage remove unavailable");
+              const {data:done,error:finishError}=await sb.rpc("cash_photo_archive_finish",{
+                p_device:enabled.device_id,p_event:job.event_id,p_path:path
+              });
+              if (!done || finishError) throw new Error("archive finish unavailable");
+            }
+          }
+        } catch (err) { console.error("cash snapshot archive:", err instanceof Error ? err.message : "internal error"); }
+      }
+      return json(result);
     }
     // Operations route (cron key only, never a browser): start the manual sync, read its status, or read the LIVE schedule list.
     if (path === "/internal/cash/ops" && req.method === "POST") {
