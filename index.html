@@ -937,7 +937,7 @@ let people = [], projects = [], tasks = [], shop = [], shopQ = '', shEditId = nu
 let sel = null;          // selected date
 let filter = {personId:null, projectId:null};   // independent facets, either or both may be set
 const CASH_PAGE = 20;
-const CASH_COLS = 'id,preserve,store_key,event_uid,detected_at,kind,confidence,track_id,bbox,detections,frame_width,frame_height,snapshot_raw_path,snapshot_annotated_path,clip_path,match_status,matched_payment_id,match_delta_seconds,match_locked,match_note,label,label_note,matched_payment:cash_pos_payments!cash_events_matched_payment_id_fkey(source_ref,cash_amount,total_amount,paid_at),drawer_event_id,drawer_delta_seconds,drawer:cash_drawer_events!cash_events_drawer_event_id_fkey(reason,manual_reason,note,staff,opened_at)';
+const CASH_COLS = 'id,snapshots_archived_at,preserve,store_key,event_uid,detected_at,kind,confidence,track_id,bbox,detections,frame_width,frame_height,snapshot_raw_path,snapshot_annotated_path,clip_path,match_status,matched_payment_id,match_delta_seconds,match_locked,match_note,label,label_note,matched_payment:cash_pos_payments!cash_events_matched_payment_id_fkey(source_ref,cash_amount,total_amount,paid_at),drawer_event_id,drawer_delta_seconds,drawer:cash_drawer_events!cash_events_drawer_event_id_fkey(reason,manual_reason,note,staff,opened_at)';
 const CASH_LABELS = [{v:'confirmed_cash', e:'✅', t:'Confirmed Cash', s:'Cash'}, {v:'false_detection', e:'❌', t:'False Detection', s:'False'}, {v:'unsure', e:'❓', t:'Unsure', s:'Unsure'}, {v:'other', e:'➕', t:'Other', s:'Other'}];
 const CASH_STORES = {mcc:'MCC', mobiletek:'Mobiletek'};
 let cashHas = false, cashTodo = 0, cashLoaded = false, cashLoading = false, cashEvents = [], cashPayments = [], cashReports = [], cashMore = false, cashLimit = CASH_PAGE, cashErr = '', cashSeq = 0, cashToReview = 0;
@@ -2654,11 +2654,11 @@ const cashPct = c => c == null ? '' : Math.round(c * 100) + '%';
 function cashImgBlock(ev){
   const im = cashImgs[ev.id] || {};
   const hasRaw = !!ev.snapshot_raw_path, hasAnn = !!ev.snapshot_annotated_path;
-  if(!hasRaw && !hasAnn) return `<div class="cashnone">📷 No snapshot uploaded for this event yet.</div>`;
+  if(!hasRaw && !hasAnn) return ev.snapshots_archived_at ? `<div class="cashnone">📷 Photo archived. Original kept on the Jetson.</div>` : `<div class="cashnone">📷 No snapshot uploaded for this event yet.</div>`;
   let side = cashSide[ev.id] || (hasAnn ? 'annotated' : 'raw');
   if(side === 'raw' && !hasRaw) side = 'annotated'; if(side === 'annotated' && !hasAnn) side = 'raw';
   const seg = `<div class="cashseg" role="group" aria-label="Snapshot view"><button type="button" data-cashside="raw" aria-pressed="${side === 'raw'}"${hasRaw ? '' : ' disabled'}>Raw</button><button type="button" data-cashside="annotated" aria-pressed="${side === 'annotated'}"${hasAnn ? '' : ' disabled'}>Annotated</button></div>`;
-  const note = !hasRaw ? `<div class="agfine">Older event: only the annotated snapshot was saved.</div>` : (!hasAnn ? `<div class="agfine">Only the raw snapshot is available.</div>` : '');
+  const note = !hasRaw ? `<div class="agfine">Only the annotated snapshot is kept online.</div>` : (!hasAnn ? `<div class="agfine">Only the raw snapshot is available.</div>` : '');
   const url = im[side];
   let body;
   if(im.loading || (!url && !im.err && !im.at)) body = `<div class="cashnone">Loading snapshot…</div>`;
@@ -2987,7 +2987,7 @@ async function rvDraw(){
   const my = e.id;
   card.innerHTML = '<div class="rvmsg" id="rvWait">Loading photo…</div>' + rvChips(e);
   if(e.match_status === 'needs_review') rvSalesOpen(e);
-  if(!e.snapshot_annotated_path && !e.snapshot_raw_path){ $('#rvWait').innerHTML = 'No photo was uploaded for this one'; return; }
+  if(!e.snapshot_annotated_path && !e.snapshot_raw_path){ $('#rvWait').textContent = e.snapshots_archived_at ? 'Photo archived. Original kept on the Jetson.' : 'No photo was uploaded for this one'; return; }
   if(!rvFresh(e.id)) await rvLinks(rv.i);
   if(!rv || rvEv() !== e) return;
   const url = rvUrl(e, rv.side) || rvUrl(e, rv.side === 'raw' ? 'annotated' : 'raw');
