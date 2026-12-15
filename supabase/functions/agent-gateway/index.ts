@@ -224,6 +224,35 @@ Deno.serve(async (req) => {
     if (gate) return json({ error: gate.error }, gate.status);
     if (who.channel === "camera") {
       if (!who.storeKey || !who.deviceId) return json({ error: "device has no store" }, 403);
+      if (path === "/cash/review-receipt" && req.method === "POST") {
+        const reader = req.body?.getReader();
+        if (!reader) return json({ error: "missing body" }, 400);
+        let size=0, raw="";
+        const decoder=new TextDecoder();
+        try {
+          while (true) {
+            const {done,value}=await reader.read();
+            if (done) break;
+            size+=value.byteLength;
+            if (size>4096) { await reader.cancel(); return json({error:"body too large"},413); }
+            raw+=decoder.decode(value,{stream:true});
+          }
+          raw+=decoder.decode();
+        } finally { reader.releaseLock(); }
+        let b; try { b=JSON.parse(raw); } catch { return json({error:"invalid JSON"},400); }
+        const iso=(s:unknown)=>typeof s==="string" && s.length<=40 && Number.isFinite(Date.parse(s));
+        const sha=(s:unknown)=>typeof s==="string" && /^[a-f0-9]{64}$/.test(s);
+        if (!b || typeof b.event_id!=="string" || !/^evt_[A-Za-z0-9_-]{1,120}$/.test(b.event_id)
+          || !["confirmed_cash","false_detection"].includes(b.label) || !iso(b.labelled_at) || !iso(b.checked_at)
+          || !sha(b.raw_sha256) || !sha(b.annotated_sha256)) return json({error:"invalid receipt"},400);
+        const {data,error}=await sb.rpc("cash_record_review_receipt",{
+          p_owner:who.ownerId,p_device:who.deviceId,p_store:who.storeKey,p_uid:b.event_id,p_label:b.label,
+          p_labelled_at:b.labelled_at,p_checked_at:b.checked_at,p_raw_sha256:b.raw_sha256,p_annotated_sha256:b.annotated_sha256
+        });
+        if (error) return json({error:"receipt unavailable"},503);
+        if (data!==true) return json({error:"review changed or receipt expired"},409);
+        return json({ok:true});
+      }
       // Periodic review sync for a camera's own events only. No deletion or acknowledgement writes.
       if (path === "/cash/review-labels" && req.method === "GET") {
         const after = new URL(req.url).searchParams.get("after");
